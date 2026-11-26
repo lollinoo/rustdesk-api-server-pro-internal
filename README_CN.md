@@ -78,13 +78,14 @@ E2E_ADMIN_USER=admin E2E_ADMIN_PASS=admin123456 pnpm test:e2e
 - 通过 `workflow_dispatch` 触发时设置 `run_playwright_e2e=true`。
 
 ## 使用Docker部署（推荐）
-1. 从当前仓库构建镜像
+1. 拉取镜像。私有包需要先使用有包读取权限的 GitHub 用户名登录，并在密码提示符处输入具有 `read:packages` 权限的经典个人访问令牌。
 ```shell
-docker build -t rustdesk-api-server-pro:local .
+docker login ghcr.io -u YOUR_GITHUB_USERNAME
+docker pull ghcr.io/lollinoo/rustdesk-api-server-pro-internal:latest
 ```
 2. 创建配置
 ```shell
-cat > /your/path/server.yaml <<EOF
+cat > /your/path/server.yaml <<'EOF'
 signKey: "sercrethatmaycontainch@r$32chars" # this is the token signing key. change this before start server
 debugMode: true # debug mode
 db:
@@ -97,6 +98,7 @@ db:
   # dsn: "root:123@tcp(localhost:3306)/test?charset=utf8mb4"
 httpConfig:
   printRequestLog: true
+  staticdir: "/app/dist"
   port: ":12345" # api server port
 
 smtpConfig:
@@ -122,35 +124,26 @@ docker run \
 -e TZ=Asia/Shanghai \
 -p 8080:12345 \
 -v /your/path:/app/data \
-rustdesk-api-server-pro:local
+ghcr.io/lollinoo/rustdesk-api-server-pro-internal:latest
 ```
 4. 添加管理员账号（如果设置了用于初始化管理员账号密码的环境变量，此步骤可以忽略，但我仍推荐你使用此方式创建管理员账号，而不是通过环境变量初始化）
 ```shell
-docker exec rustdesk-api-server-pro rustdesk-api-server-pro user add admin yourpassword --admin
+docker exec -w /app/data rustdesk-api-server-pro rustdesk-api-server-pro user add admin yourpassword --admin
 ```
-> 容器镜像默认监听`8080`端口
+> 示例配置监听 `12345` 端口。上述 Docker 命令将其映射到宿主机的 `8080` 端口。
 
-> 默认配置文件路径`/app/server.yaml`，可以通过`-v`指定您自己的配置文件
+> 默认配置文件路径 `/app/data/server.yaml`，可以通过`-v`指定您自己的配置文件
 
-### Docker compose
-```yaml
-services:
-  rustdesk-api-server-pro:
-    container_name: rustdesk-api-server-pro
-    build:
-      context: .
-      args:
-        VITE_SOURCE_URL: ${VITE_SOURCE_URL:-}
-    image: rustdesk-api-server-pro:local
-    environment:
-      - "ADMIN_USER=youruser"
-      - "ADMIN_PASS=yourpassword"
-      - "TZ=Asia/Shanghai"
-    volumes:
-      - ./server.yaml:/app/server.yaml
-    network_mode: host
-    restart: unless-stopped
+### Docker Compose
+
+在 `docker-compose.yaml` 同级目录下，将配置文件保存为 `./data/server.yaml`，然后运行：
+
+```shell
+docker compose pull
+docker compose up -d
 ```
+
+Compose 默认使用 `latest`。如需固定发行版本，请在同级目录的 `.env` 文件中设置 `RUSTDESK_IMAGE_TAG`（例如 `RUSTDESK_IMAGE_TAG=v1.5.3-v1`），再执行上述命令。要在首次启动时创建管理员，请在部署环境中同时设置 `ADMIN_USER` 和 `ADMIN_PASS`，也可以按上文的方式通过 `docker exec` 创建账户。
 
 ### 环境变量
 
