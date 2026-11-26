@@ -2,11 +2,10 @@ package api
 
 import (
 	"encoding/json"
-	"github.com/tidwall/gjson"
-	"io"
 	"rustdesk-api-server-pro/app/form/api"
 	"rustdesk-api-server-pro/app/model"
 	"rustdesk-api-server-pro/db"
+	"time"
 
 	"github.com/kataras/iris/v12"
 	"github.com/kataras/iris/v12/mvc"
@@ -31,7 +30,7 @@ func (c *AddressBookPeerController) PostAbPeers() mvc.Result {
 	user := c.GetUser()
 
 	var ab model.AddressBook
-	_, err := c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
+	found, err := c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{
@@ -39,9 +38,11 @@ func (c *AddressBookPeerController) PostAbPeers() mvc.Result {
 			},
 		}
 	}
+	if !found {
+		return mvc.Response{Code: iris.StatusNotFound, Object: iris.Map{"error": "address book not found"}}
+	}
 	query := func() *xorm.Session {
-		q := c.Db.Table(&model.Peer{}).Where("user_id = ? and ab_id = ?", user.Id, ab.Id)
-		return q
+		return c.Db.Table(&model.Peer{}).Where("user_id = ? and ab_id = ?", user.Id, ab.Id).Asc("id")
 	}
 
 	pagination := db.NewPagination(current, pageSize)
@@ -62,9 +63,8 @@ func (c *AddressBookPeerController) PostAbPeers() mvc.Result {
 		}
 
 		var peerTags []string
-		err := json.Unmarshal([]byte(peer.Tags), &peerTags)
-		if err != nil {
-			continue
+		if err := json.Unmarshal([]byte(peer.Tags), &peerTags); err != nil || peerTags == nil {
+			peerTags = []string{}
 		}
 
 		data = append(data, iris.Map{
@@ -75,6 +75,7 @@ func (c *AddressBookPeerController) PostAbPeers() mvc.Result {
 			"hostname":         peer.Hostname,
 			"platform":         peer.Platform,
 			"alias":            peer.Alias,
+			"note":             peer.Note,
 			"tags":             peerTags,
 			"forceAlwaysRelay": forceAlwaysRelay,
 			"rdpPort":          peer.RdpPort,
@@ -107,13 +108,20 @@ func (c *AddressBookPeerController) HandleAbPeerAdd() mvc.Result {
 
 	user := c.GetUser()
 	var ab model.AddressBook
-	_, err = c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
+	found, err := c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{
 				"error": err.Error(),
 			},
 		}
+	}
+
+	if !found {
+		return mvc.Response{Code: iris.StatusNotFound, Object: iris.Map{"error": "address book not found"}}
+	}
+	if form.Id == "" {
+		return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "missing peer id"}}
 	}
 
 	totalPeers, err := c.Db.Where("user_id = ? and ab_id = ?", user.Id, ab.Id).Count(&model.Peer{})
@@ -134,26 +142,12 @@ func (c *AddressBookPeerController) HandleAbPeerAdd() mvc.Result {
 		}
 	}
 
-	peerTags := ""
-	b, err := json.Marshal(form.Tags)
+	if form.Tags == nil {
+		form.Tags = []string{}
+	}
+	peerTags, err := json.Marshal(form.Tags)
 	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
-	peerTags = string(b)
-	if peerTags == "null" {
-		peerTags = "[]"
-	}
-	forceAlwaysRelay := false
-	if form.ForceAlwaysRelay == "true" {
-		forceAlwaysRelay = true
-	}
-	sameServer := false
-	if form.SameServer != "" {
-		sameServer = true
+		return mvc.Response{Object: iris.Map{"error": err.Error()}}
 	}
 	peer := model.Peer{
 		UserId:           user.Id,
@@ -163,12 +157,15 @@ func (c *AddressBookPeerController) HandleAbPeerAdd() mvc.Result {
 		Hostname:         form.Hostname,
 		Platform:         form.Platform,
 		Alias:            form.Alias,
-		Tags:             peerTags,
-		ForceAlwaysRelay: forceAlwaysRelay,
+		Note:             form.Note,
+		Hash:             form.Hash,
+		Password:         form.Password,
+		Tags:             string(peerTags),
+		ForceAlwaysRelay: form.ForceAlwaysRelay == "true",
 		RdpPort:          form.RdpPort,
 		RdpUsername:      form.RdpUsername,
 		LoginName:        form.LoginName,
-		SameServer:       sameServer,
+		SameServer:       bool(form.SameServer),
 	}
 	_, err = c.Db.Insert(&peer)
 	if err != nil {
@@ -186,18 +183,43 @@ func (c *AddressBookPeerController) HandleAbPeerAdd() mvc.Result {
 func (c *AddressBookPeerController) HandleAbPeerUpdate() mvc.Result {
 	abGuid := c.Ctx.Params().Get("guid")
 
-	body, err := io.ReadAll(c.Ctx.Request().Body)
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
+	var fields map[string]json.RawMessage
+	if err := c.Ctx.ReadJSON(&fields); err != nil {
+		return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "invalid peer update"}}
+	}
+	var rustdeskId string
+	if err := json.Unmarshal(fields["id"], &rustdeskId); err != nil || rustdeskId == "" {
+		return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "missing peer id"}}
+	}
+
+	updates := make(map[string]any)
+	for _, field := range []string{"alias", "note", "hash", "password", "username", "hostname", "platform"} {
+		if raw, ok := fields[field]; ok {
+			var value string
+			if err := json.Unmarshal(raw, &value); err != nil {
+				return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "invalid " + field}}
+			}
+			updates[field] = value
 		}
+	}
+	if raw, ok := fields["tags"]; ok {
+		var tags []string
+		if err := json.Unmarshal(raw, &tags); err != nil {
+			return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "invalid tags"}}
+		}
+		if tags == nil {
+			tags = []string{}
+		}
+		encodedTags, err := json.Marshal(tags)
+		if err != nil {
+			return mvc.Response{Object: iris.Map{"error": err.Error()}}
+		}
+		updates["tags"] = string(encodedTags)
 	}
 
 	user := c.GetUser()
 	var ab model.AddressBook
-	_, err = c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
+	found, err := c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{
@@ -206,58 +228,24 @@ func (c *AddressBookPeerController) HandleAbPeerUpdate() mvc.Result {
 		}
 	}
 
-	rustdeskId := gjson.GetBytes(body, "id").String()
-
+	if !found {
+		return mvc.Response{Code: iris.StatusNotFound, Object: iris.Map{"error": "address book not found"}}
+	}
 	var peer model.Peer
 	has, err := c.Db.Where("user_id = ? and ab_id = ? and rustdesk_id = ?", user.Id, ab.Id, rustdeskId).Get(&peer)
 	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
+		return mvc.Response{Object: iris.Map{"error": err.Error()}}
 	}
 	if !has {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": "peer not found",
-			},
+		return mvc.Response{Object: iris.Map{"error": "peer not found"}}
+	}
+	if len(updates) > 0 {
+		updates["updated_at"] = time.Now()
+		if _, err := c.Db.Table(&model.Peer{}).ID(peer.Id).Update(updates); err != nil {
+			return mvc.Response{Object: iris.Map{"error": err.Error()}}
 		}
 	}
 
-	// 下面的更新逻辑有点复杂，每次请求只会带上要更新的字段，要考虑和其他字段更新的兼容性
-	tagsResult := gjson.GetBytes(body, "tags")
-	if tagsResult.Exists() {
-		peerTags := tagsResult.String()
-		if peerTags == "null" {
-			peerTags = "[]"
-		}
-		peer.Tags = peerTags
-	}
-
-	aliasResult := gjson.GetBytes(body, "alias")
-	if aliasResult.Exists() {
-		peer.Alias = aliasResult.String()
-	}
-
-	hashResult := gjson.GetBytes(body, "hash")
-	if hashResult.Exists() {
-		peer.Hash = hashResult.String()
-	}
-
-	passwordResult := gjson.GetBytes(body, "password")
-	if passwordResult.Exists() {
-		peer.Password = passwordResult.String()
-	}
-
-	_, err = c.Db.Where("id = ?", peer.Id).Cols("tags", "alias", "hash", "password").Update(&peer)
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
 	return mvc.Response{
 		Text: "",
 	}
@@ -278,7 +266,7 @@ func (c *AddressBookPeerController) HandleAbPeerDelete() mvc.Result {
 
 	user := c.GetUser()
 	var ab model.AddressBook
-	_, err = c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
+	found, err := c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{
@@ -287,7 +275,13 @@ func (c *AddressBookPeerController) HandleAbPeerDelete() mvc.Result {
 		}
 	}
 
-	c.Db.Where("user_id = ? and ab_id = ?", user.Id, ab.Id).In("rustdesk_id", ids).Delete(&model.Peer{})
-
+	if !found {
+		return mvc.Response{Code: iris.StatusNotFound, Object: iris.Map{"error": "address book not found"}}
+	}
+	if len(ids) > 0 {
+		if _, err := c.Db.Where("user_id = ? and ab_id = ?", user.Id, ab.Id).In("rustdesk_id", ids).Delete(&model.Peer{}); err != nil {
+			return mvc.Response{Object: iris.Map{"error": err.Error()}}
+		}
+	}
 	return mvc.Response{}
 }

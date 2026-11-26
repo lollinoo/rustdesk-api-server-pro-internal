@@ -5,6 +5,7 @@ import "time"
 type FileTransfer struct {
 	Id         int       `xorm:"'id' int notnull pk autoincr"`
 	RustdeskId string    `xorm:"'rustdesk_id' varchar(100)"`
+	ConnId     int       `xorm:"'conn_id' int"`
 	Info       string    `xorm:"'info' text"`
 	IsFile     bool      `xorm:"'is_file' tinyint"`
 	Path       string    `xorm:"'path' text"`

@@ -31,9 +31,10 @@ func NewEngine(cfg *config.DbConfig) (*xorm.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	location, _ := time.LoadLocation(cfg.TimeZone)
-	engine.TZLocation = location
-	engine.DatabaseTZ = location
+	if location, err := time.LoadLocation(cfg.TimeZone); err == nil {
+		engine.TZLocation = location
+		engine.DatabaseTZ = location
+	}
 	engine.ShowSQL(cfg.ShowSql)
 	engine.SetMaxIdleConns(25)
 	engine.SetMaxOpenConns(25)

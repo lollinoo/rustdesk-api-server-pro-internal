@@ -2,15 +2,15 @@ Rustdesk Api Server Pro
 ============
 [English](https://github.com/rustdesk/rustdesk) | [简体中文](https://github.com/lantongxue/rustdesk-api-server-pro/blob/master/README_CN.md)
 
-这是一个基于开源RustDesk客户端的开源Api服务器，实现了客户端所有Api接口，并提供一个Web-UI用于管理数据。
+这是一个开源的 RustDesk 客户端 API 服务器，提供用于管理数据的 Web 界面。
 
 ![Dashboard](./img/1.jpeg "Dashboard")
 
 > 我们致力于用最简单的代码和结构实现功能！
 
 ## 特性
-- 同步RuskDesk版本（当前适配客户端：1.4.6）
-- 纯Go实现所有接口
+- 目标 RustDesk 客户端版本为 1.5.3
+- 使用 Go 实现的 API 服务器
 - 可视化管理界面
     - 国际化支持
     - 统计面板
@@ -24,16 +24,20 @@ Rustdesk Api Server Pro
 
 
 
-## 兼容性声明（RustDesk 1.4.6）
-- 当前目标客户端基线：`1.4.6`
-- 本轮已覆盖：
-    - heartbeat/sysinfo 上报兼容
-    - 版本能力门槛（`>=1.4.6` 启用 `translate_mode`）
-    - 鉴权载荷兼容（必填严格校验，未知字段容忍）
-    - `rustdesk install --version` 同时支持 `1.4.6` 与 `Branch_1.4.6`
-- 验证命令：
-    - `cd backend && go test ./...`
-    - `cd soybean-admin && pnpm typecheck && pnpm lint && pnpm build`
+## RustDesk 1.5.3 兼容性
+
+- 支持本地账号登录、会话刷新、注销及登录选项查询。
+- 支持心跳和系统信息上报，包括 1.4.6 至 1.5.3 客户端使用的数字版本格式。
+- 支持 Flutter 个人地址簿和旧版 Sciter 地址簿接口。Sciter 写入旧版地址簿时会保留 Flutter 地址簿中的联系人。
+- 接收连接、文件传输和告警审计事件。同一事件标识的重试在至少五分钟内去重。审计备注接口将备注绑定到登录令牌。客户端需使用会话 ID 和匹配的对端 ID 获取审计 GUID。
+
+手动启动新版服务前，在 `server.yaml` 所在目录运行 `rustdesk-api-server-pro sync` 更新现有数据库结构。Docker 启动脚本会自动执行该命令。
+
+在 RustDesk 客户端的 **API Server** 设置中填入此服务的地址。`rustdesk install --version` 选择 [RustDesk Server OSS（`hbbs` 和 `hbbr`）](https://github.com/rustdesk/rustdesk-server/releases) 的发行版本，其版本号与桌面客户端独立。
+
+当前支持本地账号和个人地址簿。OIDC、共享地址簿权限、设备分组管理、定制客户端部署、录屏上传和服务端切换控制授权不在支持范围内。服务端切换控制授权需要与负责验证设备密钥及使用授权的中继协调服务集成。
+
+运行 `cd backend && go test ./...`，可使用 SQLite 验证 HTTP 接口。测试涵盖 [RustDesk 1.5.3 客户端](https://github.com/rustdesk/rustdesk/tree/1.5.3) 的请求及旧版请求格式。
 
 ## Playwright E2E（全栈联调）
 

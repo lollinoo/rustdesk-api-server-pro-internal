@@ -1,7 +1,6 @@
 package api
 
 import (
-	"rustdesk-api-server-pro/app/form/api"
 	"rustdesk-api-server-pro/app/model"
 	"rustdesk-api-server-pro/db"
 
@@ -22,18 +21,19 @@ func (c *UserController) HandleCurrentUser() mvc.Result {
 	user := c.GetUser()
 	return mvc.Response{
 		Object: iris.Map{
-			"name":     user.Name,
-			"email":    user.Email,
-			"note":     user.Note,
-			"status":   user.Status,
-			"is_admin": user.IsAdmin,
+			"name":         user.Username,
+			"display_name": user.Name,
+			"email":        user.Email,
+			"note":         user.Note,
+			"status":       user.Status,
+			"is_admin":     user.IsAdmin,
 		},
 	}
 }
 
 func (c *UserController) GetUsers() mvc.Result {
 	user := c.GetUser()
-	if !user.IsAdmin {
+	if !user.IsAdmin && !c.Ctx.Request().URL.Query().Has("accessible") {
 		return mvc.Response{
 			Object: iris.Map{
 				"error": "Admin required!",
@@ -46,6 +46,9 @@ func (c *UserController) GetUsers() mvc.Result {
 
 	query := func() *xorm.Session {
 		q := c.Db.Table(&model.User{}).Where("status = ?", status)
+		if !user.IsAdmin {
+			q.And("id = ?", user.Id)
+		}
 		return q.Desc("id")
 	}
 
@@ -62,11 +65,12 @@ func (c *UserController) GetUsers() mvc.Result {
 	data := make([]iris.Map, 0)
 	for _, u := range userList {
 		data = append(data, iris.Map{
-			"name":     u.Name,
-			"email":    u.Email,
-			"note":     u.Note,
-			"status":   u.Status,
-			"is_admin": u.IsAdmin,
+			"name":         u.Username,
+			"display_name": u.Name,
+			"email":        u.Email,
+			"note":         u.Note,
+			"status":       u.Status,
+			"is_admin":     u.IsAdmin,
 		})
 	}
 	return mvc.Response{
@@ -78,18 +82,7 @@ func (c *UserController) GetUsers() mvc.Result {
 }
 
 func (c *UserController) PostLogout() mvc.Result {
-	var f api.LoginForm
-	err := c.Ctx.ReadJSON(&f)
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
-	_, err = c.Db.Where("rustdesk_id = ?", f.RustdeskId).Cols("status").Update(&model.AuthToken{
-		Status: 0,
-	})
+	_, err := c.Db.ID(c.GetAuthToken().Id).Cols("status").Update(&model.AuthToken{Status: 0})
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{

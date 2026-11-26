@@ -17,6 +17,11 @@ type AddressBookController struct {
 	basicController
 }
 
+// PostAbGet is used by Sciter clients for the legacy address book.
+func (c *AddressBookController) PostAbGet() mvc.Result {
+	return c.GetAb()
+}
+
 func (c *AddressBookController) GetAb() mvc.Result {
 	user := c.GetUser()
 	tagList := make([]model.Tags, 0)
@@ -40,7 +45,7 @@ func (c *AddressBookController) GetAb() mvc.Result {
 	}
 
 	peerList := make([]model.Peer, 0)
-	err = c.Db.Where("user_id = ?", user.Id).Find(&peerList)
+	err = c.Db.Where("user_id = ? AND (ab_id = 0 OR ab_id IS NULL)", user.Id).Find(&peerList)
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{
@@ -116,12 +121,9 @@ func (c *AddressBookController) PostAb() mvc.Result {
 		}
 	}
 	var tagColors map[string]int64
-	err = json.Unmarshal([]byte(abData.TagColors), &tagColors)
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
+	if abData.TagColors != "" {
+		if err := json.Unmarshal([]byte(abData.TagColors), &tagColors); err != nil {
+			return mvc.Response{Object: iris.Map{"error": err.Error()}}
 		}
 	}
 
@@ -153,7 +155,7 @@ func (c *AddressBookController) PostAb() mvc.Result {
 		}
 	}
 
-	_, err = session.Where("user_id = ?", user.Id).Delete(&model.Peer{})
+	_, err = session.Where("user_id = ? AND (ab_id = 0 OR ab_id IS NULL)", user.Id).Delete(&model.Peer{})
 	if err != nil {
 		_ = session.Rollback()
 		return mvc.Response{
@@ -246,7 +248,9 @@ func (c *AddressBookController) PostAbPersonal() mvc.Result {
 		ab.MaxPeer = model.MaxPeer
 		ab.Note = "default address book"
 		ab.Rule = 3 // full control
-		c.Db.Insert(&ab)
+		if _, err := c.Db.Insert(&ab); err != nil {
+			return mvc.Response{Code: iris.StatusInternalServerError, Object: iris.Map{"error": "Could not create personal address book"}}
+		}
 	}
 
 	return mvc.Response{

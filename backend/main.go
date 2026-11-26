@@ -1,12 +1,13 @@
 package main
 
 import (
+	"os"
+
 	"rustdesk-api-server-pro/cmd"
 )
 
 func main() {
-	err := cmd.RootCmd.Execute()
-	if err != nil {
-		panic(err)
+	if err := cmd.RootCmd.Execute(); err != nil {
+		os.Exit(1)
 	}
 }

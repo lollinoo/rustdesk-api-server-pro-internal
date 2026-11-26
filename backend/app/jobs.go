@@ -1,6 +1,7 @@
 package app
 
 import (
+	"log"
 	"rustdesk-api-server-pro/app/model"
 	"rustdesk-api-server-pro/config"
 	"rustdesk-api-server-pro/db"
@@ -29,6 +30,12 @@ func StartJobs(cfg *config.ServerConfig) {
 		dbEngine.Where("is_online = 1 and updated_at <= ?", expired).Cols("is_online").Update(&model.Device{
 			IsOnline: false,
 		})
+	}))
+
+	s.NewJob(gocron.DurationJob(time.Minute), gocron.NewTask(func() {
+		if _, err := dbEngine.Where("expires_at <= ?", time.Now().Unix()).Delete(&model.AuditNonce{}); err != nil {
+			log.Printf("Could not remove expired audit nonces: %v", err)
+		}
 	}))
 
 	s.Start()

@@ -13,6 +13,7 @@ type Peer struct {
 	Hostname         string    `xorm:"'hostname' varchar(255)"`
 	Platform         string    `xorm:"'platform' varchar(255)"`
 	Alias            string    `xorm:"'alias' varchar(255)"`
+	Note             string    `xorm:"'note' text"`
 	Tags             string    `xorm:"'tags' text"`
 	ForceAlwaysRelay bool      `xorm:"'forceAlwaysRelay' tinyint"`
 	RdpPort          string    `xorm:"'rdpPort' varchar(5)"`

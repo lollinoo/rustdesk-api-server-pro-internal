@@ -6,7 +6,7 @@ Rustdesk Api Server Pro
 
 [English](https://github.com/rustdesk/rustdesk) | [简体中文](https://github.com/lantongxue/rustdesk-api-server-pro/blob/master/README_CN.md)
 
-This is an open source Api server based on the open source [RustDesk](https://github.com/rustdesk/rustdesk) client, the implementation of the client all Api interfaces, and provides a Web-UI for the management of data.
+This open-source API server implements RustDesk client APIs and provides a web interface for administration.
 
 ![Dashboard](./img/1.jpeg "Dashboard")
 
@@ -22,8 +22,8 @@ CDN acceleration and security protection for his project are sponsored by Tencen
 
 ## Features
 
-- Synchronized RuskDesk version (Currently adapted client: 1.4.6)
-- Pure Go implementation of all interfaces
+- Target RustDesk client version 1.5.3
+- Go API server
 - Visual management interface
   - Internationalization support
   - Statistics panel
@@ -35,17 +35,20 @@ CDN acceleration and security protection for his project are sponsored by Tencen
   - Minimal sqlite
   - Support for major operating systems and architectures
 
-## Compatibility Statement (RustDesk 1.4.6)
+## RustDesk 1.5.3 compatibility
 
-- Target client baseline: `1.4.6`
-- Covered in this adaptation:
-  - Heartbeat/sysinfo payload compatibility
-  - Version capability gate (`translate_mode` enabled at `>=1.4.6`)
-  - Auth payload compatibility (strict required fields, tolerant unknown fields)
-  - `rustdesk install --version` supports both `1.4.6` and `Branch_1.4.6`
-- Verification commands:
-  - `cd backend && go test ./...`
-  - `cd soybean-admin && pnpm typecheck && pnpm lint && pnpm build`
+- Local account login, account refresh, logout, and an empty JSON list for third-party sign-in options.
+- Heartbeat and system information, including the numeric version format used by clients from 1.4.6 through 1.5.3.
+- Flutter personal address books and the legacy Sciter address book endpoint. Sciter saves stay in the legacy book and preserve contacts in Flutter books.
+- Connection, file transfer, and alarm audit ingestion. A retry with the same event nonce is deduplicated for at least five minutes. The audit-note API binds the note to the token of the signed-in client that requests the audit GUID with the session ID and matching peer ID.
+
+Before starting the updated API server manually, run `rustdesk-api-server-pro sync` from the directory containing `server.yaml` to update the existing database schema. The Docker entrypoint runs this command at startup.
+
+In the RustDesk client, set **API Server** to the URL of this service. The `rustdesk install --version` command selects a release of [RustDesk Server OSS (`hbbs` and `hbbr`)](https://github.com/rustdesk/rustdesk-server/releases). Its version numbers are independent of the desktop client.
+
+The API server supports local accounts and personal books. OIDC, shared-book permissions, managed device groups, custom-client deployment, recording uploads, and server-side switch grants are outside the supported API surface. Switch grants require integration with a rendezvous server that verifies device keys and consumes the grants.
+
+Run `cd backend && go test ./...` to exercise the HTTP contract against SQLite. The tests use requests modeled on the [RustDesk 1.5.3 client](https://github.com/rustdesk/rustdesk/tree/1.5.3) and include legacy request formats.
 
 ## Playwright E2E (Full-stack)
 

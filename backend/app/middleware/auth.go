@@ -18,7 +18,7 @@ func ApiAuth(app *iris.Application) iris.Handler {
 		token := jwt.FromHeader(context)
 
 		var authToken model.AuthToken
-		get, err := db.Where("token = ? and expired > ? and status = 1 and is_admin = 0", token, time.Now().Format(config.TimeFormat)).Get(&authToken)
+		get, err := db.Where("token = ? and expired > ? and status = 1 and is_admin = 0", token, time.Now().In(db.DatabaseTZ).Format(config.TimeFormat)).Get(&authToken)
 		if !get || err != nil {
 			context.StopWithText(iris.StatusUnauthorized, "Unauthorized")
 			return

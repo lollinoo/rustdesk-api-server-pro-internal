@@ -29,7 +29,7 @@ func (c *LoginController) PostLogin() mvc.Result {
 		}
 	}
 
-	userService := service.NewUserService()
+	userService := service.NewUserService(c.Cfg, c.Db)
 
 	// {"type":"email_code","verificationCode":"666666","secret":""} // email
 	if loginForm.Type == "email_code" && loginForm.VerificationCode != "" && loginForm.TfaCode == "" { // email_code 开始验证
@@ -54,23 +54,6 @@ func (c *LoginController) PostLogin() mvc.Result {
 }
 
 func (c *LoginController) HandleLoginOptions() mvc.Result {
-	// this api returns about Open ID Connect options
-	// returns like [ "common-oidc/[{'name':'<oidc name>', 'icon': '<oidc icon>'}]" ]
-	// or [ "oidc/<oidc name>" ]
-	// for rustdesk, it supports gitHub,gitlab,apple,auth0,azure,facebook,google,okta authentication
-	// example:
-	//oidc := []string{
-	//	"oidc/github",
-	//	"oidc/gitlab",
-	//	"oidc/apple",
-	//	"oidc/auth0",
-	//	"oidc/azure",
-	//	"oidc/facebook",
-	//	"oidc/google",
-	//	"oidc/okta",
-	//}
-	//return mvc.Response{
-	//	Object: oidc,
-	//}
-	return mvc.Response{}
+	// This server uses local accounts and has no configured OIDC providers.
+	return mvc.Response{Object: []string{}}
 }

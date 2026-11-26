@@ -5,7 +5,6 @@ import (
 	"rustdesk-api-server-pro/app/form/api"
 	"rustdesk-api-server-pro/app/model"
 	"rustdesk-api-server-pro/config"
-	"rustdesk-api-server-pro/db"
 	"rustdesk-api-server-pro/util"
 	"strconv"
 	"strings"
@@ -14,30 +13,22 @@ import (
 	"github.com/golang-module/carbon"
 	"github.com/kataras/iris/v12"
 	"github.com/pquerna/otp/totp"
+	"xorm.io/xorm"
 )
 
 type UserService struct {
 	config *config.ServerConfig
+	db     *xorm.Engine
 }
 
-var userService *UserService
-
-func NewUserService() *UserService {
-	// 单例模式
-	if userService != nil {
-		return userService
-	}
-
-	config := config.GetServerConfig()
-	return &UserService{
-		config: config,
-	}
+func NewUserService(cfg *config.ServerConfig, engine *xorm.Engine) *UserService {
+	return &UserService{config: cfg, db: engine}
 }
 
 // 常规登录，使用账号和密码
 func (service *UserService) Login(loginForm api.LoginForm) iris.Map {
 	var user model.User
-	get, err := db.DbEngine.Where("username = ?", loginForm.Username).Get(&user)
+	get, err := service.db.Where("username = ?", loginForm.Username).Get(&user)
 	if err != nil {
 		return iris.Map{
 			"error": err.Error(),
@@ -94,7 +85,7 @@ func (service *UserService) Login(loginForm api.LoginForm) iris.Map {
 			}
 		}
 
-		db.DbEngine.Insert(&model.VerifyCode{
+		service.db.Insert(&model.VerifyCode{
 			UserId:     user.Id,
 			Type:       model.VC_TYPE_MAIL,
 			Uuid:       uuid,
@@ -114,7 +105,7 @@ func (service *UserService) Login(loginForm api.LoginForm) iris.Map {
 	// 2fa 验证
 	if user.LoginVerify == model.LOGIN_TFA_CHECK {
 		uuid := util.GetUUID()
-		db.DbEngine.Insert(&model.VerifyCode{
+		service.db.Insert(&model.VerifyCode{
 			UserId:     user.Id,
 			Type:       model.VC_TYPE_2FA,
 			Uuid:       uuid,
@@ -137,11 +128,12 @@ func (service *UserService) Login(loginForm api.LoginForm) iris.Map {
 		"access_token": token,
 		"type":         model.LOGIN_ACCESS_TOKEN,
 		"user": iris.Map{
-			"name":     user.Name,
-			"email":    user.Email,
-			"note":     user.Note,
-			"status":   user.Status,
-			"is_admin": false,
+			"name":         user.Username,
+			"display_name": user.Name,
+			"email":        user.Email,
+			"note":         user.Note,
+			"status":       user.Status,
+			"is_admin":     false,
 		},
 	}
 
@@ -150,7 +142,7 @@ func (service *UserService) Login(loginForm api.LoginForm) iris.Map {
 // 获取登录TOKEN
 func (service *UserService) GetLoginToken(loginForm api.LoginForm, userId int) string {
 	// make other tokens expired
-	_, _ = db.DbEngine.Where("user_id = ? and rustdesk_id = ? and status = 1 and is_admin = 0", userId, loginForm.RustdeskId).Cols("status").Update(&model.AuthToken{
+	_, _ = service.db.Where("user_id = ? and rustdesk_id = ? and status = 1 and is_admin = 0", userId, loginForm.RustdeskId).Cols("status").Update(&model.AuthToken{
 		Status: 0,
 	})
 
@@ -171,7 +163,7 @@ func (service *UserService) GetLoginToken(loginForm api.LoginForm, userId int) s
 		Status:     1,
 	}
 
-	_, _ = db.DbEngine.Insert(authToken)
+	_, _ = service.db.Insert(authToken)
 
 	return token
 }
@@ -179,7 +171,7 @@ func (service *UserService) GetLoginToken(loginForm api.LoginForm, userId int) s
 // 使用邮箱验证码登录
 func (service *UserService) LoginVerifyByEmailCode(loginForm api.LoginForm) iris.Map {
 	var verifyCode model.VerifyCode
-	get, err := db.DbEngine.Where("type = 1 and rustdesk_id = ? and uuid = ? and code = ? and status = 1", loginForm.RustdeskId, loginForm.Secret, loginForm.VerificationCode).Desc("id").Get(&verifyCode)
+	get, err := service.db.Where("type = 1 and rustdesk_id = ? and uuid = ? and code = ? and status = 1", loginForm.RustdeskId, loginForm.Secret, loginForm.VerificationCode).Desc("id").Get(&verifyCode)
 	if err != nil {
 		return iris.Map{
 			"error": err.Error(),
@@ -192,7 +184,7 @@ func (service *UserService) LoginVerifyByEmailCode(loginForm api.LoginForm) iris
 	}
 	if verifyCode.Expired.Before(time.Now()) {
 		verifyCode.Status = model.VC_STATUS_EXPIRED
-		db.DbEngine.ID(verifyCode.Id).Update(&verifyCode)
+		service.db.ID(verifyCode.Id).Update(&verifyCode)
 
 		return iris.Map{
 			"error": "Verification Code Error",
@@ -205,10 +197,10 @@ func (service *UserService) LoginVerifyByEmailCode(loginForm api.LoginForm) iris
 	}
 
 	verifyCode.Status = model.VC_STATUS_USED
-	db.DbEngine.ID(verifyCode.Id).Update(&verifyCode)
+	service.db.ID(verifyCode.Id).Update(&verifyCode)
 
 	var user model.User
-	_, err = db.DbEngine.Where("id = ?", verifyCode.UserId).Get(&user)
+	_, err = service.db.Where("id = ?", verifyCode.UserId).Get(&user)
 	if err != nil {
 		return iris.Map{
 			"error": err.Error(),
@@ -221,11 +213,12 @@ func (service *UserService) LoginVerifyByEmailCode(loginForm api.LoginForm) iris
 		"access_token": token,
 		"type":         model.LOGIN_ACCESS_TOKEN,
 		"user": iris.Map{
-			"name":     user.Name,
-			"email":    user.Email,
-			"note":     user.Note,
-			"status":   user.Status,
-			"is_admin": false,
+			"name":         user.Username,
+			"display_name": user.Name,
+			"email":        user.Email,
+			"note":         user.Note,
+			"status":       user.Status,
+			"is_admin":     false,
 		},
 	}
 }
@@ -234,7 +227,7 @@ func (service *UserService) LoginVerifyByEmailCode(loginForm api.LoginForm) iris
 func (service *UserService) LoginVerifyBy2FACode(loginForm api.LoginForm) iris.Map {
 
 	var verifyCode model.VerifyCode
-	get, err := db.DbEngine.Where("type = 3 and rustdesk_id = ? and uuid = ? and status = 1", loginForm.RustdeskId, loginForm.Secret).Desc("id").Get(&verifyCode)
+	get, err := service.db.Where("type = 3 and rustdesk_id = ? and uuid = ? and status = 1", loginForm.RustdeskId, loginForm.Secret).Desc("id").Get(&verifyCode)
 	if err != nil {
 		return iris.Map{
 			"error": err.Error(),
@@ -247,7 +240,7 @@ func (service *UserService) LoginVerifyBy2FACode(loginForm api.LoginForm) iris.M
 	}
 
 	var user model.User
-	get, err = db.DbEngine.Where("id = ?", verifyCode.UserId).Get(&user)
+	get, err = service.db.Where("id = ?", verifyCode.UserId).Get(&user)
 	if err != nil {
 		return iris.Map{
 			"error": err.Error(),
@@ -267,7 +260,7 @@ func (service *UserService) LoginVerifyBy2FACode(loginForm api.LoginForm) iris.M
 	}
 
 	verifyCode.Status = model.VC_STATUS_USED
-	db.DbEngine.ID(verifyCode.Id).Update(&verifyCode)
+	service.db.ID(verifyCode.Id).Update(&verifyCode)
 
 	token := service.GetLoginToken(loginForm, user.Id)
 
@@ -275,11 +268,12 @@ func (service *UserService) LoginVerifyBy2FACode(loginForm api.LoginForm) iris.M
 		"access_token": token,
 		"type":         model.LOGIN_ACCESS_TOKEN,
 		"user": iris.Map{
-			"name":     user.Name,
-			"email":    user.Email,
-			"note":     user.Note,
-			"status":   user.Status,
-			"is_admin": false,
+			"name":         user.Username,
+			"display_name": user.Name,
+			"email":        user.Email,
+			"note":         user.Note,
+			"status":       user.Status,
+			"is_admin":     false,
 		},
 	}
 }

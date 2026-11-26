@@ -68,19 +68,12 @@ func (c *SystemController) PostHeartbeat() mvc.Result {
 		device.Conns = len(form.Conns)
 		device.IsOnline = true
 		_, err = c.Db.Insert(&device)
-		if err != nil {
-			return mvc.Response{
-				Object: iris.Map{
-					"error": err.Error(),
-				},
-			}
-		}
+	} else {
+		_, err = c.Db.ID(device.Id).Cols("is_online", "conns").Update(&model.Device{
+			IsOnline: true,
+			Conns:    len(form.Conns),
+		})
 	}
-
-	_, err = c.Db.Where("rustdesk_id = ?", form.RustdeskId).Cols("is_online", "conns").Update(&model.Device{
-		IsOnline: true,
-		Conns:    len(form.Conns),
-	})
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{
@@ -140,7 +133,10 @@ func (c *SystemController) PostSysinfo() mvc.Result {
 	device.Uuid = form.Uuid
 	device.Version = NormalizeReportedVersion(form.Version, form.Ver)
 
-	c.Db.Where("id = ?", device.Id).Update(&device)
+	_, err = c.Db.ID(device.Id).Cols("cpu", "hostname", "memory", "os", "username", "uuid", "version").Update(&device)
+	if err != nil {
+		return mvc.Response{Code: iris.StatusInternalServerError, Object: iris.Map{"error": "Could not save system information"}}
+	}
 
 	return mvc.Response{
 		Text: "SYSINFO_UPDATED",

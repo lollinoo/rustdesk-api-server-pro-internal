@@ -30,7 +30,16 @@ func versionGTE(version string, target string) bool {
 }
 
 func parseVersion(version string) [3]int {
-	version = strings.TrimSpace(strings.TrimPrefix(version, "v"))
+	version = strings.TrimPrefix(strings.TrimSpace(version), "v")
+	if !strings.Contains(version, ".") {
+		// hbb_common encodes major*1,000,000 + minor*1,000 + patch*10 + build.
+		n, err := strconv.Atoi(version)
+		if err != nil || n < 0 {
+			return [3]int{}
+		}
+		return [3]int{n / 1_000_000, n / 1_000 % 1_000, n / 10 % 100}
+	}
+	version, _, _ = strings.Cut(version, "-")
 	parts := strings.Split(version, ".")
 	parsed := [3]int{}
 	for i := 0; i < len(parts) && i < 3; i++ {

@@ -8,9 +8,7 @@ mkdir /app/data || true
 
 cd /app/data
 
-#if [ ! -f /app/server.db ]; then # This is not good if one wants to upgrade instance
-/app/rustdesk-api-server-pro sync
-#fi
+/app/rustdesk-api-server-pro sync || exit $?
 
 if [ ! -f /app/data/.init.lock ] && [ -n "$ADMIN_USER" ] && [ -n "$ADMIN_PASS" ]; then
     /app/rustdesk-api-server-pro user add $ADMIN_USER $ADMIN_PASS --admin

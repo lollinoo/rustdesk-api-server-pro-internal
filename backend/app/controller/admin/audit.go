@@ -72,15 +72,23 @@ func (c *AuditController) HandleList() mvc.Result {
 
 	list := make([]iris.Map, 0)
 	for _, a := range auditList {
+		closedAt := ""
+		if !a.ClosedAt.IsZero() {
+			closedAt = a.ClosedAt.Format(config.TimeFormat)
+		}
 		list = append(list, iris.Map{
-			"id":          a.Id,
-			"conn_id":     a.ConnId,
-			"rustdesk_id": a.RustdeskId,
-			"ip":          a.IP,
-			"session_id":  a.SessionId,
-			"uuid":        a.Uuid,
-			"type":        a.Type,
-			"created_at":  a.CreatedAt.Format(config.TimeFormat),
+			"id":           a.Id,
+			"conn_id":      a.ConnId,
+			"rustdesk_id":  a.RustdeskId,
+			"ip":           a.IP,
+			"session_id":   a.SessionId,
+			"uuid":         a.Uuid,
+			"type":         a.Type,
+			"note":         a.Note,
+			"primary_auth": a.PrimaryAuth,
+			"two_factor":   a.TwoFactor,
+			"closed_at":    closedAt,
+			"created_at":   a.CreatedAt.Format(config.TimeFormat),
 		})
 	}
 	return c.Success(iris.Map{
@@ -113,10 +121,10 @@ func (c *AuditController) HandleFileTransferList() mvc.Result {
 			q.Where("peer_id = ?", peer_id)
 		}
 		if uuid != "" {
-			q.Where("audit.uuid = ?", uuid)
+			q.Where("file_transfer.uuid = ?", uuid)
 		}
 		if created_at_0 != "" && created_at_1 != "" {
-			q.Where("audit.created_at BETWEEN ? AND ?", created_at_0, created_at_1)
+			q.Where("file_transfer.created_at BETWEEN ? AND ?", created_at_0, created_at_1)
 		}
 		q.Desc("id")
 		return q

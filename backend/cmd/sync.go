@@ -10,14 +10,14 @@ import (
 )
 
 var dbSyncCmd = &cobra.Command{
-	Use:   "sync",
-	Short: "The api-server database synchronization",
-	Run: func(cmd *cobra.Command, args []string) {
+	Use:          "sync",
+	Short:        "The api-server database synchronization",
+	SilenceUsage: true,
+	RunE: func(cmd *cobra.Command, args []string) error {
 		cfg := config.GetServerConfig()
 		engine, err := db.NewEngine(cfg.Db)
 		if err != nil {
-			fmt.Println("Db Engine create error:", err)
-			return
+			return fmt.Errorf("open database: %w", err)
 		}
 		models := []interface{}{
 			new(model.User),
@@ -25,6 +25,8 @@ var dbSyncCmd = &cobra.Command{
 			new(model.Tags),
 			new(model.AuthToken),
 			new(model.Audit),
+			new(model.AuditAlarm),
+			new(model.AuditNonce),
 			new(model.FileTransfer),
 			new(model.Device),
 			new(model.AddressBook),
@@ -36,10 +38,10 @@ var dbSyncCmd = &cobra.Command{
 		}
 		err = engine.Sync(models...)
 		if err != nil {
-			fmt.Println("Db init error:", err)
-			return
+			return fmt.Errorf("synchronize database schema: %w", err)
 		}
 		fmt.Println("Database tables sync success")
+		return nil
 	},
 }
 
