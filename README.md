@@ -1,24 +1,13 @@
-## This project will be rewrite
-See https://github.com/lantongxue/rustdesk-api-server-pro/issues/30
-
 Rustdesk Api Server Pro
 ============
 
-[English](https://github.com/rustdesk/rustdesk) | [简体中文](https://github.com/lantongxue/rustdesk-api-server-pro/blob/master/README_CN.md)
+[English](README.md) | [简体中文](README_CN.md)
 
 This open-source API server implements RustDesk client APIs and provides a web interface for administration.
 
 ![Dashboard](./img/1.jpeg "Dashboard")
 
 > We strive to achieve functionality with the simplest possible code and structure!
-
-## Special Sponsor
-
-CDN acceleration and security protection for his project are sponsored by Tencent EdgeOne.
-
-<a href="https://edgeone.ai/?from=github" target="_blank">Best Asian CDN, Edge, and Secure Solutions - Tencent EdgeOne</a>
-
-<a href="https://edgeone.ai/?from=github" target="_blank">![edgeone](https://edgeone.ai/media/34fe3a45-492d-4ea4-ae5d-ea1087ca7b4b.png)</a>
 
 ## Features
 
@@ -88,9 +77,9 @@ E2E_ADMIN_USER=admin E2E_ADMIN_PASS=admin123456 pnpm test:e2e
 
 ## Deploying with Docker(recommend)
 
-1. pull image
+1. Build the image from this checkout
  ```shell
- docker pull ghcr.io/lantongxue/rustdesk-api-server-pro:latest
+ docker build -t rustdesk-api-server-pro:local .
  ```
 
 2. create config
@@ -130,12 +119,12 @@ EOF
 docker run \
   --name rustdesk-api-server-pro \
   -d \
-  -e ADMIN_USER=admin \ #Administrator account (optional)
-  -e ADMIN_PASS=yourpassword \ #Administrator password (optional)
-  -e TZ=Asia/Shanghai \ #must match the 'timeZone' setting in server.yaml
-  -p 8080:8080 \
+  -e ADMIN_USER=admin \
+  -e ADMIN_PASS=yourpassword \
+  -e TZ=Asia/Shanghai \
+  -p 8080:12345 \
   -v /your/path:/app/data \
-  ghcr.io/lantongxue/rustdesk-api-server-pro:latest
+  rustdesk-api-server-pro:local
 ```
 
 4. add your admin account(This step can be ignored if an environment variable is set to initialize the administrator account password, but I still recommend that you create the administrator account this way instead of initializing it with an environment variable)
@@ -154,13 +143,17 @@ docker exec rustdesk-api-server-pro rustdesk-api-server-pro user add admin yourp
 services:
   rustdesk-api-server-pro:
     container_name: rustdesk-api-server-pro
-    image: ghcr.io/lantongxue/rustdesk-api-server-pro:latest
+    build:
+      context: .
+      args:
+        VITE_SOURCE_URL: ${VITE_SOURCE_URL:-}
+    image: rustdesk-api-server-pro:local
     environment:
       - "ADMIN_USER=youruser"
       - "ADMIN_PASS=yourpassword"
       - "TZ=Asia/Shanghai"
     volumes:
-      - ./server.yaml:/app/data/server.yaml
+      - ./data:/app/data
     network_mode: host
     restart: unless-stopped
 ```
@@ -179,14 +172,14 @@ services:
 
 - Golang >= 1.21.4
 - NodeJs ~= latest(recommend LTS)version
-- pnpm ~= latest
+- pnpm 9
 
 ### Build
 
 1. Get source code
 
 ```shell
-git clone https://github.com/lantongxue/rustdesk-api-server-pro.git
+git clone https://github.com/lollinoo/rustdesk-api-server-pro-internal.git
 ```
 
 2. Build the api-server
@@ -295,20 +288,8 @@ Flags:
 Use "rustdesk-api-server-pro [command] --help" for more information about a command.
 ```
 
-## Follow-up plan
+## Origin and licensing
 
-We will continue to follow up the RustDesk client and implement the corresponding interfaces, which will be a long-term plan.
+This independently maintained version derives from [lantongxue/rustdesk-api-server-pro](https://github.com/lantongxue/rustdesk-api-server-pro) and includes changes for RustDesk 1.5.3 compatibility and internal deployment. The root [LICENSE](LICENSE) contains the GNU AGPLv3. The original project carries a 2024 copyright notice for lantongxue. Earlier upstream documentation described the project as MIT. Soybean Admin components retain their [MIT license and copyright notice](soybean-admin/LICENSE).
 
-## Sponsorship
-
-If you found this project helpful, why not buy the developers a cup of coffee :)
-
-![Sponsorship](./soybean-admin/src/assets/imgs/sponsorships.png "Sponsorship")
-
-**Thank you for your sponsorship**
-
-## License
-
-> You can view the full license [here](https://github.com/lantongxue/rustdesk-api-server-pro/blob/master/LICENSE)
-
-This project is under the terms of the **MIT** license.
+When deploying a modified version, make its Corresponding Source available to users who interact with it over a network. Set `VITE_SOURCE_URL` to a location those users can access for the exact deployed revision. Pass it to Docker as `--build-arg VITE_SOURCE_URL=<url>`.

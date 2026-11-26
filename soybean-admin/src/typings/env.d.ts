@@ -91,6 +91,9 @@ declare namespace Env {
      * Iconify icon name
      */
     readonly VITE_MENU_ICON: string;
+    /** URL of the deployed version's corresponding source code */
+    readonly VITE_SOURCE_URL?: string;
+
     /** Whether to build with sourcemap */
     readonly VITE_SOURCE_MAP?: CommonType.YesOrNo;
     /**

@@ -57,9 +57,9 @@ jobs:
 
       - name: install pnpm and dependencies
         run: |
-          npm install -g pnpm
+          npm install -g pnpm@9.15.9
           cd soybean-admin
-          pnpm i
+          pnpm install --frozen-lockfile
           npx playwright install --with-deps chromium
 
       - name: prepare backend and admin user
@@ -114,17 +114,18 @@ jobs:
         run: |
           sudo apt update
           sudo apt install make zip -y
-          npm install -g pnpm
-          cd soybean-admin && pnpm i
+          npm install -g pnpm@9.15.9
+          cd soybean-admin && pnpm install --frozen-lockfile
       
       - name: build
         run: |
           go env -w GOOS=${{matrix.os}}
           go env -w GOARCH=${{matrix.arch}}
           go build -C backend -o ../build/
-          cd soybean-admin && pnpm build 
+          cd soybean-admin && VITE_SOURCE_URL="${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }}" pnpm build
           cd .. && cp -R soybean-admin/dist build/
-          cp backend/server.yaml build/
+          cp backend/server.yaml LICENSE build/
+          cp soybean-admin/LICENSE build/LICENSE-soybean-admin
 
       - name: pack files
         run: |

@@ -1,6 +1,6 @@
 Rustdesk Api Server Pro
 ============
-[English](https://github.com/rustdesk/rustdesk) | [简体中文](https://github.com/lantongxue/rustdesk-api-server-pro/blob/master/README_CN.md)
+[English](README.md) | [简体中文](README_CN.md)
 
 这是一个开源的 RustDesk 客户端 API 服务器，提供用于管理数据的 Web 界面。
 
@@ -76,9 +76,9 @@ E2E_ADMIN_USER=admin E2E_ADMIN_PASS=admin123456 pnpm test:e2e
 - 通过 `workflow_dispatch` 触发时设置 `run_playwright_e2e=true`。
 
 ## 使用Docker部署（推荐）
-1. 拉取镜像
+1. 从当前仓库构建镜像
 ```shell
-docker pull ghcr.io/lantongxue/rustdesk-api-server-pro:latest
+docker build -t rustdesk-api-server-pro:local .
 ```
 2. 创建配置
 ```shell
@@ -115,12 +115,12 @@ EOF
 docker run \
 --name rustdesk-api-server-pro \
 -d \
--e ADMIN_USER=admin \ #管理员账号（可选）
--e ADMIN_PASS=yourpassword \ #管理员密码（可选）
--e TZ=Asia/Shanghai \ #必须与 server.yaml 中的"timeZone"设置匹配
--p 8080:8080 \
--v /your/path/server.yaml:/app/server.yaml \
-ghcr.io/lantongxue/rustdesk-api-server-pro:latest
+-e ADMIN_USER=admin \
+-e ADMIN_PASS=yourpassword \
+-e TZ=Asia/Shanghai \
+-p 8080:12345 \
+-v /your/path:/app/data \
+rustdesk-api-server-pro:local
 ```
 4. 添加管理员账号（如果设置了用于初始化管理员账号密码的环境变量，此步骤可以忽略，但我仍推荐你使用此方式创建管理员账号，而不是通过环境变量初始化）
 ```shell
@@ -135,7 +135,11 @@ docker exec rustdesk-api-server-pro rustdesk-api-server-pro user add admin yourp
 services:
   rustdesk-api-server-pro:
     container_name: rustdesk-api-server-pro
-    image: ghcr.io/lantongxue/rustdesk-api-server-pro:latest
+    build:
+      context: .
+      args:
+        VITE_SOURCE_URL: ${VITE_SOURCE_URL:-}
+    image: rustdesk-api-server-pro:local
     environment:
       - "ADMIN_USER=youruser"
       - "ADMIN_PASS=yourpassword"
@@ -158,13 +162,13 @@ services:
 ### 必要环境
 - Golang >= 1.21.4
 - NodeJs ~= 推荐最新LTS版本
-- pnpm ~= 最新版
+- pnpm 9
 
 ### 编译
 1. 获取源码
 
 ```shell
-git clone https://github.com/lantongxue/rustdesk-api-server-pro.git
+git clone https://github.com/lollinoo/rustdesk-api-server-pro-internal.git
 ```
 
 2. 编译api-server
@@ -261,18 +265,8 @@ Flags:
 Use "rustdesk-api-server-pro [command] --help" for more information about a command.
 ```
 
-## 后续计划
-后续会持续跟进RustDesk客户端，并实现对应接口，这将作为一个长期计划。
+## 来源与许可
 
-## 赞助
+本项目是 [lantongxue/rustdesk-api-server-pro](https://github.com/lantongxue/rustdesk-api-server-pro) 的独立维护版本，已修改 RustDesk 1.5.3 兼容性和内部部署配置。项目根目录的 [LICENSE](LICENSE) 为 GNU AGPLv3。原项目的版权声明为 © 2024 lantongxue。上游旧版 README 曾标注 MIT。Soybean Admin 前端组件保留其 [MIT 许可证和版权声明](soybean-admin/LICENSE)。
 
-如果您觉得此项目对您有所帮助，不妨请开发者喝杯咖啡 :)
-
-![Sponsorship](./soybean-admin/src/assets/imgs/sponsorships.png "Sponsorship")
-
-**感谢您的赞助**
-
-## 开源许可
->您可以查看完整的许可证 [这里](https://github.com/lantongxue/rustdesk-api-server-pro/blob/master/LICENSE)
-
-本项目采用**MIT**许可条款。
+部署修改版本时，使通过网络与程序交互的用户可以获取所部署版本的对应源代码。将 `VITE_SOURCE_URL` 指向这些用户可访问的准确版本。Docker 构建可以通过 `--build-arg VITE_SOURCE_URL=<url>` 指定该地址。

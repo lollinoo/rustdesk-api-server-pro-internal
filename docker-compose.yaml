@@ -1,11 +1,15 @@
 services:
   rustdesk-api-server-pro:
     container_name: rustdesk-api-server-pro
-    image: ghcr.io/lantongxue/rustdesk-api-server-pro:latest
+    build:
+      context: .
+      args:
+        VITE_SOURCE_URL: ${VITE_SOURCE_URL:-}
+    image: rustdesk-api-server-pro:local
     environment:
       - "ADMIN_USER=youruser" # optional
       - "ADMIN_PASS=yourpassword" # optional
     volumes:
-      - ./server.yaml:/app/server.yaml
+      - ./data:/app/data
     network_mode: host
     restart: unless-stopped
