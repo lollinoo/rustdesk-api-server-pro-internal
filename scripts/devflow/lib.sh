@@ -29,14 +29,15 @@ df_packages() {
 # {v} is the version, a leading ^ anchors to a line start, a whitespace run matches
 # any whitespace (newlines included), everything else is literal.
 df_regex() {
-  local t=$1 out='(' c i
+  local t=$1 out='(' c i core='[0-9]+\.[0-9]+\.[0-9]+'
   if [ "${t:0:1}" = '^' ]; then
     out+="(^|$NL)"
     t=${t:1}
   fi
   for ((i = 0; i < ${#t}; i++)); do
     if [ "${t:i:3}" = '{v}' ]; then
-      out+=')([0-9]+\.[0-9]+\.[0-9]+)('
+      # Keep a single capture for the complete version, including a server revision.
+      out+=")(${core}-v[0-9]+|$core)("
       i=$((i + 2))
       continue
     fi
