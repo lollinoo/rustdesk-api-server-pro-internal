@@ -51,6 +51,23 @@ steps:
         apt-get update -qq && apt-get install -y --no-install-recommends zip
         bash .woodpecker/package.sh
 
+  - name: publish-image
+    image: alpine:3.22
+    environment:
+      GHCR_TOKEN:
+        from_secret: ghcr_token
+    commands:
+      - |
+        . .git/devflow-release.env
+        if [ "$superseded" = true ] || [ -z "$release_tag" ]; then exit 0; fi
+        apk add --no-cache bash crane git github-cli tar tzdata unzip
+        export DOCKER_CONFIG="$(mktemp -d)"
+        trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+        username=$(GH_TOKEN="$GHCR_TOKEN" gh api user --jq .login)
+        printf '%s' "$GHCR_TOKEN" | crane auth login ghcr.io --username "$username" --password-stdin
+        image="ghcr.io/$(printf '%s' "$CI_REPO" | tr '[:upper:]' '[:lower:]')"
+        bash .woodpecker/publish-image.sh "$image" "$release_tag" "$build_sha"
+
   - name: publish
     image: alpine:3.22
     environment:
