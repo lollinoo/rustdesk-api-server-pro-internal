@@ -4,7 +4,9 @@
 MAIN_BRANCH=master
 
 # One command that must pass before a push and before a PR is marked ready. Empty = no check.
-VERIFY_CMD="go vet -C backend ./... && go test -C backend ./... && pnpm --dir soybean-admin exec eslint src packages --quiet && pnpm --dir soybean-admin typecheck && pnpm --dir soybean-admin build"
+VERIFY_BACKEND="go vet -C backend ./... && go test -C backend ./..."
+VERIFY_FRONTEND="pnpm --dir soybean-admin exec eslint src packages --quiet && pnpm --dir soybean-admin typecheck && pnpm --dir soybean-admin build"
+VERIFY_CMD="$VERIFY_BACKEND && $VERIFY_FRONTEND"
 
 # Lighter check for .githooks/pre-push when CI already runs VERIFY_CMD in full, e.g. only the
 # tests related to the change. Empty = VERIFY_CMD. A push of commits that already passed it
