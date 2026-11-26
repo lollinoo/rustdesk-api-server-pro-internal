@@ -26,6 +26,8 @@ This open-source API server implements RustDesk client APIs and provides a web i
 
 ## RustDesk 1.5.3 compatibility
 
+Server releases use `<RustDesk client version>-v<revision>`. For example, `1.5.3-v1` is followed by `1.5.3-v2`. When adopting a new client version, update `RUSTDESK_VERSION` alongside the compatibility information here. The first release for that client starts at `-v1`. Returning to a previously adopted client continues its revision sequence.
+
 - Local account login, account refresh, logout, and an empty JSON list for third-party sign-in options.
 - Heartbeat and system information, including the numeric version format used by clients from 1.4.6 through 1.5.3.
 - Flutter personal address books and the legacy Sciter address book endpoint. Sciter saves stay in the legacy book and preserve contacts in Flutter books.
