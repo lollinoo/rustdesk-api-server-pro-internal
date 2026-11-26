@@ -1,0 +1,65 @@
+when:
+  - event: push
+    branch: master
+    path:
+      exclude: ['**/*.md', 'docs/**']
+  - event: manual
+    branch: master
+
+depends_on: [devflow-pr]
+concurrency: 1
+
+clone:
+  - name: git
+    image: woodpeckerci/plugin-git:2.11.0
+    settings:
+      partial: false
+      depth: 0
+      tags: true
+
+steps:
+  - name: prepare-release
+    image: alpine:3.22
+    environment:
+      GH_TOKEN:
+        from_secret: gh_token
+    commands:
+      - apk add --no-cache bash git github-cli tzdata
+      - bash .woodpecker/prepare-release.sh
+
+  - name: build-frontend
+    image: node:20.16.0-bookworm
+    environment:
+      npm_config_registry: https://registry.npmjs.org
+      SKIP_INSTALL_SIMPLE_GIT_HOOKS: '1'
+    commands:
+      - |
+        . .git/devflow-release.env
+        if [ "$superseded" = true ] || [ -z "$release_tag" ]; then exit 0; fi
+        test "$(git rev-parse HEAD)" = "$build_sha"
+        npm install -g pnpm@9.15.9
+        pnpm --dir soybean-admin install --frozen-lockfile
+        VITE_SOURCE_URL="$CI_REPO_URL/tree/$build_sha" pnpm --dir soybean-admin build
+
+  - name: package
+    image: golang:1.26-bookworm
+    commands:
+      - |
+        . .git/devflow-release.env
+        if [ "$superseded" = true ] || [ -z "$release_tag" ]; then exit 0; fi
+        test "$(git rev-parse HEAD)" = "$build_sha"
+        apt-get update -qq && apt-get install -y --no-install-recommends zip
+        bash .woodpecker/package.sh
+
+  - name: publish
+    image: alpine:3.22
+    environment:
+      GH_TOKEN:
+        from_secret: gh_token
+    commands:
+      - |
+        . .git/devflow-release.env
+        if [ "$superseded" = true ] || [ -z "$release_tag" ]; then exit 0; fi
+        apk add --no-cache github-cli
+        gh release upload "$release_tag" build/archives/*.zip --repo "$CI_REPO" --clobber
+        gh release edit "$release_tag" --repo "$CI_REPO" --draft=false --latest

@@ -9,13 +9,14 @@ on:
         description: "Run full-stack Playwright E2E tests"
         required: false
         default: "false"
-  push:
-    tags:
-      - "v*.*.*"
+
+env:
+  npm_config_registry: https://registry.npmjs.org
+  SKIP_INSTALL_SIMPLE_GIT_HOOKS: '1'
 
 permissions:
   contents: write
-  
+
 jobs:
   smoke-e2e:
     if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.run_smoke_e2e == 'true' }}
@@ -104,11 +105,14 @@ jobs:
 
       - name: setup node
         uses: actions/setup-node@v4
+        with:
+          node-version-file: soybean-admin/.nvmrc
 
       - name: setup go env
         uses: actions/setup-go@v5
         with:
           go-version: '>=1.23.1'
+          cache-dependency-path: backend/go.sum
 
       - name: install
         run: |
@@ -116,24 +120,25 @@ jobs:
           sudo apt install make zip -y
           npm install -g pnpm@9.15.9
           cd soybean-admin && pnpm install --frozen-lockfile
-      
+
       - name: build
+        env:
+          GOOS: ${{ matrix.os }}
+          GOARCH: ${{ matrix.arch }}
+          VITE_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }}
         run: |
-          go env -w GOOS=${{matrix.os}}
-          go env -w GOARCH=${{matrix.arch}}
           go build -C backend -o ../build/
-          cd soybean-admin && VITE_SOURCE_URL="${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }}" pnpm build
-          cd .. && cp -R soybean-admin/dist build/
+          pnpm --dir soybean-admin build
+          cp -R soybean-admin/dist build/
           cp backend/server.yaml LICENSE build/
           cp soybean-admin/LICENSE build/LICENSE-soybean-admin
 
       - name: pack files
         run: |
-          zip ${{matrix.os}}-${{matrix.arch}}.zip build/*
+          zip -qr ${{matrix.os}}-${{matrix.arch}}.zip build/
 
-      - name: create release
+      - name: Create release for a manually selected tag
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
           files: ${{matrix.os}}-${{matrix.arch}}.zip
-          

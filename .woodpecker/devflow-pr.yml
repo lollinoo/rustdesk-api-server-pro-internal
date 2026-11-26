@@ -1,0 +1,41 @@
+when:
+  - event: [pull_request, pull_request_metadata, push, manual]
+    branch: master
+
+clone:
+  - name: git
+    image: woodpeckerci/plugin-git:2.11.0
+    settings:
+      partial: false
+      depth: 0
+      fetch_target_branch: true
+
+steps:
+  - name: pr-conventions
+    image: alpine:3.22
+    when:
+      - event: [pull_request, pull_request_metadata]
+    environment:
+      GH_TOKEN:
+        from_secret: gh_pr_read
+    commands:
+      - apk add --no-cache bash git github-cli
+      - |
+        PR_BODY=$(gh api "repos/$CI_REPO/pulls/$CI_COMMIT_PULL_REQUEST" --jq '.body // ""')
+        export PR_BODY
+        PR_TITLE="$CI_COMMIT_MESSAGE" BASE_REF="origin/$CI_COMMIT_TARGET_BRANCH" bash scripts/devflow/check-pr.sh
+
+  - name: backend
+    image: golang:1.26-bookworm
+    commands:
+      - bash -ec '. .devflow/config; eval "$VERIFY_BACKEND"'
+
+  - name: frontend
+    image: node:20.16.0-bookworm
+    environment:
+      npm_config_registry: https://registry.npmjs.org
+      SKIP_INSTALL_SIMPLE_GIT_HOOKS: '1'
+    commands:
+      - npm install -g pnpm@9.15.9
+      - pnpm --dir soybean-admin install --frozen-lockfile
+      - bash -ec '. .devflow/config; eval "$VERIFY_FRONTEND"'

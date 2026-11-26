@@ -39,6 +39,21 @@ The API server supports local accounts and personal books. OIDC, shared-book per
 
 Run `cd backend && go test ./...` to exercise the HTTP contract against SQLite. The tests use requests modeled on the [RustDesk 1.5.3 client](https://github.com/rustdesk/rustdesk/tree/1.5.3) and include legacy request formats.
 
+## Woodpecker CI
+
+The automatic PR checks and releases run on Woodpecker 3.20.1. Activate this repository on your Woodpecker server with a Linux Docker agent and the default configuration directory (`.woodpecker/`). Enable the `pull_request_metadata` event in the project settings to recheck edited PR titles and descriptions.
+
+Configure these repository secrets with separate fine-grained GitHub tokens scoped to this repository.
+
+| Woodpecker secret | Allowed events | GitHub repository permissions |
+| --- | --- | --- |
+| `gh_pr_read` | `pull_request`, `pull_request_metadata` | Pull requests (read), Contents (read) |
+| `gh_token` | `push`, `manual` | Contents (write), with permission to force-push the amended release commit to `master` |
+
+PRs targeting `master` run the devflow checks, Go vet and tests, ESLint, TypeScript checks and the frontend build. Pushes to `master` run the project checks before release. Woodpecker builds the six ZIP archives from the amended commit and publishes the GitHub Release after uploading them. To resume a draft after an interrupted build or upload, start a manual pipeline on the amended `master` commit and select `devflow-release`.
+
+To validate the workflow definitions locally, run `woodpecker-cli lint --strict .woodpecker` with CLI 3.20.1. The manual Playwright and Docker workflows are available in GitHub Actions.
+
 ## Playwright E2E (Full-stack)
 
 - Covered cases: `login`, `devices`, `users`, `audit`
