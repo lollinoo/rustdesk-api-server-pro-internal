@@ -1,14 +1,10 @@
 services:
   rustdesk-api-server-pro:
     container_name: rustdesk-api-server-pro
-    build:
-      context: .
-      args:
-        VITE_SOURCE_URL: ${VITE_SOURCE_URL:-}
-    image: rustdesk-api-server-pro:local
+    image: ghcr.io/lollinoo/rustdesk-api-server-pro-internal:${RUSTDESK_IMAGE_TAG:-latest}
     environment:
-      - "ADMIN_USER=youruser" # optional
-      - "ADMIN_PASS=yourpassword" # optional
+      ADMIN_USER: ${ADMIN_USER:-}
+      ADMIN_PASS: ${ADMIN_PASS:-}
     volumes:
       - ./data:/app/data
     network_mode: host
