@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Post-merge version bumper. From the Conventional Commits since the last release it
-# derives one SemVer bump per package (type!: / a BREAKING CHANGE: footer → major, feat → minor,
-# anything else → patch), rewrites the version files and prepends CHANGELOG.md.
+# increments the server revision for the adopted RustDesk client and applies SemVer bumps
+# to other packages, rewrites the version files and prepends CHANGELOG.md.
 #
 # Usage: bump-version.sh [--dry-run] [--amend-head] [--release-notes-out <file>]
 #                        [--since <ref>] [--allow-branch]
@@ -80,6 +80,26 @@ while read -r sha; do
   done < <(git -c core.quotepath=off diff-tree --no-commit-id --name-only -r "$sha")
 done < <(git rev-list --no-merges "$BASE..HEAD")
 
+# VERSION on main is the release ledger, including drafts that do not have a Git tag yet.
+next_server_version() {
+  local previous=$1 base=$2 client commit commits revision=0
+  client=$(cat RUSTDESK_VERSION)
+  if ! [[ $client =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo 'bump-version: RUSTDESK_VERSION must contain a client version in X.Y.Z format' >&2
+    return 1
+  fi
+  if [[ $previous != "$client"-v* ]]; then
+    # A returning client continues its own series. A new client has no matching history.
+    commits=$(git log --first-parent --format=%H -G "^${client//./[.]}-v[0-9]+$" "$base" -- VERSION) || return 1
+    for commit in $commits; do
+      previous=$(git show "$commit:VERSION" 2>/dev/null) || continue
+      if [[ $previous == "$client"-v* ]]; then break; fi
+    done
+  fi
+  if [[ $previous == "$client"-v* ]]; then revision=${previous##*-v}; fi
+  printf '%s-v%d\n' "$client" "$((10#$revision + 1))"
+}
+
 # Compute and apply the transitions.
 COUNT=0 SUBTITLE='' BUMP_LINES='' SUMMARY='' STAGE=(CHANGELOG.md)
 for ((i = 0; i < ${#P_NAME[@]}; i++)); do
@@ -87,13 +107,19 @@ for ((i = 0; i < ${#P_NAME[@]}; i++)); do
   if [ "$level" -eq 0 ]; then continue; fi
   name=${P_NAME[i]}
   if base_content=$(git show "$BASE:${P_FILE[i]}" 2> /dev/null) && from=$(df_version_in "$base_content" "${P_TPL[i]}"); then
-    IFS=. read -r major minor patch <<< "$from"
-    case $level in
-      3) to="$((10#$major + 1)).0.0" ;;
-      2) to="$major.$((10#$minor + 1)).0" ;;
-      *) to="$major.$minor.$((10#$patch + 1))" ;;
-    esac
-    BUMP_LINES+="- **\`$name\`**: \`v$from\` → **\`v$to\`** (${LEVEL_NAME[level]})$NL"
+    if [ "$name" = server ]; then
+      to=$(next_server_version "$from" "$BASE")
+      bump_kind='server revision'
+    else
+      IFS=. read -r major minor patch <<< "$from"
+      case $level in
+        3) to="$((10#$major + 1)).0.0" ;;
+        2) to="$major.$((10#$minor + 1)).0" ;;
+        *) to="$major.$minor.$((10#$patch + 1))" ;;
+      esac
+      bump_kind=${LEVEL_NAME[level]}
+    fi
+    BUMP_LINES+="- **\`$name\`**: \`v$from\` → **\`v$to\`** ($bump_kind)$NL"
   else
     # Package added in this range: it keeps the version it ships with.
     from=${P_CUR[i]} to=${P_CUR[i]}
