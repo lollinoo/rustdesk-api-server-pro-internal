@@ -1,0 +1,28 @@
+# devflow settings (sourced by bash: KEY=value, quote values containing spaces).
+
+# Branch that receives the squash merges and the automated releases.
+MAIN_BRANCH=master
+
+# One command that must pass before a push and before a PR is marked ready. Empty = no check.
+VERIFY_CMD="go vet -C backend ./... && go test -C backend ./... && pnpm --dir soybean-admin exec eslint src packages --quiet && pnpm --dir soybean-admin typecheck && pnpm --dir soybean-admin build"
+
+# Lighter check for .githooks/pre-push when CI already runs VERIFY_CMD in full, e.g. only the
+# tests related to the change. Empty = VERIFY_CMD. A push of commits that already passed it
+# from a clean checkout, or a push that only deletes branches, skips the check.
+PUSH_VERIFY_CMD="go test -C backend ./..."
+
+# Paths whose changes bump no package and stay out of the release notes (bash globs, * also
+# matches /). Default: CI and the workflow tooling. A merge that only touches them is not released
+# when RELEASE_TAG is set; its commits join no changelog entry.
+BUMP_IGNORE='.github/* .woodpecker/* .githooks/* .devflow/* scripts/devflow/* .agents/* AGENTS.md CLAUDE.md'
+
+# Timezone of the release tags (YYYYMMDD-HHMM) and of the changelog dates.
+RELEASE_TZ=Europe/Rome
+
+# Tag of the GitHub Release. Empty = the timestamp YYYYMMDD-HHMM (RELEASE_TZ). {version} is the
+# version of the first package in .devflow/packages, e.g. RELEASE_TAG='v{version}' gives v1.4.0.
+RELEASE_TAG='v{version}'
+
+# true = create the release as a draft; a later CI job uploads its files and publishes it
+# (gh release edit "$TAG" --draft=false --latest). false = published at once and marked latest.
+RELEASE_DRAFT=true
