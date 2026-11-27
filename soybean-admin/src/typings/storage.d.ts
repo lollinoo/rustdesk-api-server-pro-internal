@@ -1,6 +1,7 @@
 /** The storage namespace */
 declare namespace StorageType {
   interface Session {
+    token: string;
     /** The theme color */
     themeColor: string;
     // /**

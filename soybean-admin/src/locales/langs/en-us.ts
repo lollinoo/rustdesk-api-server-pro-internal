@@ -266,6 +266,7 @@ const local: App.I18n.Schema = {
       password: 'Password',
       name: 'Nickname',
       email: 'Email',
+      note: 'Note',
       licensed_devices: 'Licensed Devices',
       login_verify: 'Login Verify',
       status: 'Status',

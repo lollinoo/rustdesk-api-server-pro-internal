@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"rustdesk-api-server-pro/app/model"
+	"rustdesk-api-server-pro/app/service"
 	"rustdesk-api-server-pro/config"
 	"rustdesk-api-server-pro/db"
 	"rustdesk-api-server-pro/util"
@@ -46,7 +47,7 @@ var userAddCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("open database: %w", err)
 		}
-		_, err = engine.Insert(user)
+		err = service.InsertAccount(engine, user)
 		if err != nil {
 			return fmt.Errorf("create user: %w", err)
 		}

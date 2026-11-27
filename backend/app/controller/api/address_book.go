@@ -23,7 +23,7 @@ func (c *AddressBookController) PostAbGet() mvc.Result {
 }
 
 func (c *AddressBookController) GetAb() mvc.Result {
-	user := c.GetUser()
+	user := c.currentUser()
 	tagList := make([]model.Tags, 0)
 	err := c.Db.Where("user_id = ?", user.Id).Find(&tagList)
 	if err != nil {
@@ -137,7 +137,7 @@ func (c *AddressBookController) PostAb() mvc.Result {
 			},
 		}
 	}
-	user := c.GetUser()
+	user := c.currentUser()
 	if user.LicensedDevices > 0 && len(abData.Peers) > user.LicensedDevices {
 		return mvc.Response{
 			Object: iris.Map{
@@ -228,7 +228,7 @@ func (c *AddressBookController) PostAb() mvc.Result {
 }
 
 func (c *AddressBookController) PostAbPersonal() mvc.Result {
-	user := c.GetUser()
+	user := c.currentUser()
 	var ab model.AddressBook
 	has, err := c.Db.Where("user_id = ?", user.Id).Get(&ab)
 	if err != nil {
@@ -261,7 +261,7 @@ func (c *AddressBookController) PostAbPersonal() mvc.Result {
 }
 
 func (c *AddressBookController) PostAbSettings() mvc.Result {
-	user := c.GetUser()
+	user := c.currentUser()
 	var ab model.AddressBook
 	_, _ = c.Db.Where("user_id = ?", user.Id).Get(&ab)
 	return mvc.Response{

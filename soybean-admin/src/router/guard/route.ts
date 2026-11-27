@@ -9,7 +9,7 @@ import type { RouteKey, RoutePath } from '@elegant-router/types';
 import { getRouteName } from '@/router/elegant/transform';
 import { useAuthStore } from '@/store/modules/auth';
 import { useRouteStore } from '@/store/modules/route';
-import { localStg } from '@/utils/storage';
+import { getToken } from '@/store/modules/auth/shared';
 
 /**
  * create route guard
@@ -31,7 +31,7 @@ export function createRouteGuard(router: Router) {
     const loginRoute: RouteKey = 'login';
     const noAuthorizationRoute: RouteKey = '403';
 
-    const isLogin = Boolean(localStg.get('token'));
+    const isLogin = Boolean(getToken());
     const needLogin = !to.meta.constant;
     const routeRoles = to.meta.roles || [];
 
@@ -146,7 +146,7 @@ async function initRoute(to: RouteLocationNormalized): Promise<RouteLocationRaw 
   }
 
   // if the auth route is not initialized, then initialize the auth route
-  const isLogin = Boolean(localStg.get('token'));
+  const isLogin = Boolean(getToken());
   // initialize the auth route requires the user to be logged in, if not, redirect to the login page
   if (!isLogin) {
     const loginRoute: RouteKey = 'login';
