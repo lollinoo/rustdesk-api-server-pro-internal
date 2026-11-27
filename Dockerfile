@@ -12,7 +12,7 @@ RUN npm install -g pnpm@9.15.9
 ARG VITE_SOURCE_URL
 RUN pnpm install --frozen-lockfile && VITE_SOURCE_URL="$VITE_SOURCE_URL" pnpm build
 
-FROM alpine:3.20.3
+FROM alpine:3.24
 ENV ADMIN_USER=
 ENV ADMIN_PASS=
 WORKDIR /app
