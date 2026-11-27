@@ -22,7 +22,7 @@ export default defineConfig(configEnv => {
     css: {
       preprocessorOptions: {
         scss: {
-          additionalData: `@use "./src/styles/scss/global.scss" as *;`
+          additionalData: `@use "@/styles/scss/global.scss" as *;`
         }
       }
     },
@@ -31,13 +31,10 @@ export default defineConfig(configEnv => {
       BUILD_TIME: JSON.stringify(buildTime)
     },
     server: {
-      host: '0.0.0.0',
+      host: '127.0.0.1',
       port: 9527,
       open: true,
-      proxy: createViteProxy(viteEnv, enableProxy),
-      fs: {
-        cachedChecks: false
-      }
+      proxy: createViteProxy(viteEnv, enableProxy)
     },
     preview: {
       port: 9725
