@@ -44,10 +44,7 @@ func (p *Pagination) Paginate(query QueryFunc, bean, data interface{}) error {
 	// 计算所有相关的页码信息
 	p.TotalCount = totalCount
 	p.TotalPage = p.LastPage()
-	p.PrevPage = p.PageNo - 1
-	if p.PrevPage < 1 {
-		p.PrevPage = 1
-	}
+	p.PrevPage = min(max(1, p.PageNo-1), p.TotalPage)
 
 	p.NextPage = p.TotalPage
 	if p.PageNo < p.TotalPage {
