@@ -2,10 +2,12 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"rustdesk-api-server-pro/app/form/api"
 	"rustdesk-api-server-pro/app/model"
 	"rustdesk-api-server-pro/db"
 	"strconv"
+	"strings"
 
 	"github.com/beevik/guid"
 	"github.com/kataras/iris/v12"
@@ -120,6 +122,16 @@ func (c *AddressBookController) PostAb() mvc.Result {
 			},
 		}
 	}
+	if abData.Peers == nil || abData.Tags == nil {
+		return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "snapshot requires peers and tags arrays"}}
+	}
+	seen := make(map[string]bool, len(abData.Peers))
+	for _, peer := range abData.Peers {
+		if strings.TrimSpace(peer.Id) == "" || seen[peer.Id] {
+			return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "snapshot requires a distinct ID for each peer"}}
+		}
+		seen[peer.Id] = true
+	}
 	var tagColors map[string]int64
 	if abData.TagColors != "" {
 		if err := json.Unmarshal([]byte(abData.TagColors), &tagColors); err != nil {
@@ -127,44 +139,7 @@ func (c *AddressBookController) PostAb() mvc.Result {
 		}
 	}
 
-	session := c.Db.NewSession()
-	defer session.Close()
-	err = session.Begin()
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
 	user := c.currentUser()
-	if user.LicensedDevices > 0 && len(abData.Peers) > user.LicensedDevices {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": "Number of equipment in excess of licenses",
-			},
-		}
-	}
-	_, err = session.Where("user_id = ?", user.Id).Delete(&model.Tags{})
-	if err != nil {
-		_ = session.Rollback()
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
-
-	_, err = session.Where("user_id = ? AND (ab_id = 0 OR ab_id IS NULL)", user.Id).Delete(&model.Peer{})
-	if err != nil {
-		_ = session.Rollback()
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
-
 	tags := make([]*model.Tags, 0)
 	for _, tag := range abData.Tags {
 		tags = append(tags, &model.Tags{
@@ -173,18 +148,6 @@ func (c *AddressBookController) PostAb() mvc.Result {
 			Color:  strconv.FormatInt(tagColors[tag], 10),
 		})
 	}
-	if len(tags) > 0 {
-		_, err = session.Insert(tags)
-		if err != nil {
-			_ = session.Rollback()
-			return mvc.Response{
-				Object: iris.Map{
-					"error": err.Error(),
-				},
-			}
-		}
-	}
-
 	peers := make([]*model.Peer, 0)
 	for _, peer := range abData.Peers {
 		peerTags := ""
@@ -203,19 +166,30 @@ func (c *AddressBookController) PostAb() mvc.Result {
 			Tags:       peerTags,
 		})
 	}
-	if len(peers) > 0 {
-		_, err = session.Insert(peers)
+	err = c.writeForOwner(user.Id, func(session *xorm.Session) error {
+		room, err := accountHasRoom(session, user.Id, true, len(peers))
 		if err != nil {
-			_ = session.Rollback()
-			return mvc.Response{
-				Object: iris.Map{
-					"error": err.Error(),
-				},
+			return err
+		}
+		if !room {
+			return errors.New("Number of equipment in excess of licenses")
+		}
+		if _, err := session.Where("user_id=?", user.Id).Delete(&model.Tags{}); err != nil {
+			return err
+		}
+		if _, err := session.Where("user_id=? AND (ab_id=0 OR ab_id IS NULL)", user.Id).Delete(&model.Peer{}); err != nil {
+			return err
+		}
+		if len(tags) > 0 {
+			if _, err := session.Insert(tags); err != nil {
+				return err
 			}
 		}
-	}
-
-	err = session.Commit()
+		if len(peers) > 0 {
+			_, err = session.Omit("ab_id").Insert(peers)
+		}
+		return err
+	})
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{
@@ -230,27 +204,17 @@ func (c *AddressBookController) PostAb() mvc.Result {
 func (c *AddressBookController) PostAbPersonal() mvc.Result {
 	user := c.currentUser()
 	var ab model.AddressBook
-	has, err := c.Db.Where("user_id = ?", user.Id).Get(&ab)
+	err := c.writeForOwner(user.Id, func(s *xorm.Session) error {
+		found, err := s.Where("personal_owner = ?", user.Id).Get(&ab)
+		if err != nil || found {
+			return err
+		}
+		ab = model.AddressBook{PersonalOwner: &user.Id, UserId: user.Id, Guid: guid.New().String(), Name: model.PersonalAddressBookName, Owner: user.Username, MaxPeer: model.MaxPeer, Note: "default address book", Rule: 3}
+		_, err = s.Insert(&ab)
+		return err
+	})
 	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
-
-	if !has {
-		g := guid.New()
-		ab.UserId = user.Id
-		ab.Guid = g.String()
-		ab.Name = model.PersonalAddressBookName
-		ab.Owner = user.Username
-		ab.MaxPeer = model.MaxPeer
-		ab.Note = "default address book"
-		ab.Rule = 3 // full control
-		if _, err := c.Db.Insert(&ab); err != nil {
-			return mvc.Response{Code: iris.StatusInternalServerError, Object: iris.Map{"error": "Could not create personal address book"}}
-		}
+		return mvc.Response{Code: iris.StatusInternalServerError, Object: iris.Map{"error": "could not load personal address book"}}
 	}
 
 	return mvc.Response{
@@ -263,7 +227,10 @@ func (c *AddressBookController) PostAbPersonal() mvc.Result {
 func (c *AddressBookController) PostAbSettings() mvc.Result {
 	user := c.currentUser()
 	var ab model.AddressBook
-	_, _ = c.Db.Where("user_id = ?", user.Id).Get(&ab)
+	_, err := c.Db.Where("personal_owner = ?", user.Id).Get(&ab)
+	if err != nil {
+		return mvc.Response{Code: iris.StatusInternalServerError, Object: iris.Map{"error": "could not load address book settings"}}
+	}
 	return mvc.Response{
 		Object: iris.Map{
 			"max_peer_one_ab": ab.MaxPeer,
@@ -275,14 +242,17 @@ func (c *AddressBookController) PostAbSharedProfiles() mvc.Result {
 	current := c.Ctx.URLParamIntDefault("current", 1)
 	pageSize := c.Ctx.URLParamIntDefault("pageSize", 10)
 
+	userID := c.currentUser().Id
 	query := func() *xorm.Session {
-		q := c.Db.Table(&model.AddressBook{}).Where("shared = 1")
-		return q
+		return accessibleBooks(c.Db.Context(c.Ctx.Request().Context()), userID, readBook).And("address_book.shared = 1")
 	}
-
 	pagination := db.NewPagination(current, pageSize)
 	sharedAbList := make([]model.AddressBook, 0)
-	err := pagination.Paginate(query, &model.AddressBook{}, &sharedAbList)
+	total, err := query().Count(&model.AddressBook{})
+	if err == nil {
+		err = query().Select("address_book.guid, address_book.name, address_book.owner, address_book.note, CASE WHEN address_book_grant.id IS NULL THEN 3 WHEN address_book.rule < address_book_grant.rule THEN address_book.rule ELSE address_book_grant.rule END AS rule").
+			Asc("address_book.id").Limit(pagination.PageSize, (pagination.PageNo-1)*pagination.PageSize).Find(&sharedAbList)
+	}
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{
@@ -303,7 +273,7 @@ func (c *AddressBookController) PostAbSharedProfiles() mvc.Result {
 
 	return mvc.Response{
 		Object: iris.Map{
-			"total": pagination.TotalCount,
+			"total": total,
 			"data":  data,
 		},
 	}

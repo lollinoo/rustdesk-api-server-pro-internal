@@ -24,7 +24,7 @@ func NewEngine(cfg *config.DbConfig) (*xorm.Engine, error) {
 		return DbEngine, nil
 	}
 
-	engine, err := xorm.NewEngine(cfg.Driver, cfg.Dsn)
+	engine, err := xorm.NewEngine(cfg.Driver, cfg.ConnectionString())
 	if err != nil {
 		return nil, err
 	}

@@ -4,9 +4,9 @@ import "time"
 
 type Peer struct {
 	Id               int       `xorm:"'id' int notnull pk autoincr"`
-	UserId           int       `xorm:"'user_id' int"`
-	AbId             int       `xorm:"'ab_id' int"`
-	RustdeskId       string    `xorm:"'rustdesk_id' varchar(255)"`
+	UserId           int       `xorm:"'user_id' int unique(book_peer)"`
+	AbId             int       `xorm:"'ab_id' int unique(book_peer)"`
+	RustdeskId       string    `xorm:"'rustdesk_id' varchar(255) unique(book_peer)"`
 	Hash             string    `xorm:"'hash' varchar(255)"`
 	Username         string    `xorm:"'username' varchar(255)"`
 	Password         string    `xorm:"'password' varchar(255)"`

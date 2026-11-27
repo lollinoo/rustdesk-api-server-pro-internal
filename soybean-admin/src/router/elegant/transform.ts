@@ -171,7 +171,6 @@ const routeMap: RouteMap = {
   "audit_filetransferlogs": "/audit/filetransferlogs",
   "devices": "/devices",
   "home": "/home",
-  "iframe-page": "/iframe-page/:url",
   "login": "/login/:module(pwd-login)?",
   "system": "/system",
   "system_mail": "/system/mail",

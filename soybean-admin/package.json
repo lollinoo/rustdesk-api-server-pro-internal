@@ -48,6 +48,7 @@
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:report": "playwright show-report",
     "test:e2e:ui": "playwright test --ui",
+    "test:unit": "node --require tsx/cjs --test tests/unit/*.test.cjs",
     "typecheck": "vue-tsc --noEmit --skipLibCheck",
     "update-pkg": "sa update-pkg"
   },
