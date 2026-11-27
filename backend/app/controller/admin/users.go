@@ -3,6 +3,7 @@ package admin
 import (
 	"rustdesk-api-server-pro/app/form/admin"
 	"rustdesk-api-server-pro/app/model"
+	"rustdesk-api-server-pro/app/service"
 	"rustdesk-api-server-pro/config"
 	"rustdesk-api-server-pro/db"
 	"rustdesk-api-server-pro/util"
@@ -78,7 +79,7 @@ func (c *UsersController) HandleList() mvc.Result {
 			"licensed_devices": u.LicensedDevices,
 			"note":             u.Note,
 			"login_verify":     u.LoginVerify,
-			"tfa_secret":       u.TwoFactorAuthSecret,
+			"tfa_enrolled":     u.LoginVerify == model.LOGIN_TFA_CHECK && u.TwoFactorAuthSecret != "",
 			"status":           u.Status,
 			"is_admin":         u.IsAdmin,
 			"created_at":       u.CreatedAt.Format(config.TimeFormat),
@@ -99,56 +100,9 @@ func (c *UsersController) HandleAdd() mvc.Result {
 		return c.Error(nil, err.Error())
 	}
 
-	if form.Username == "" {
-		return c.Error(nil, "UsernameEmpty")
-	}
-	has, _ := c.Db.Where("username = ?", form.Username).Get(&model.User{})
-	if has {
-		return c.Error(nil, "UserExists")
-	}
-
-	if form.Password == "" {
-		return c.Error(nil, "PasswordEmpty")
-	}
-
-	if form.Name == "" {
-		form.Name = form.Username
-	}
-
-	if form.LicensedDevices < 0 {
-		form.LicensedDevices = 0
-	}
-
-	p, err := util.Password(form.Password)
-	if err != nil {
+	if err = service.AddAccount(c.Db, form); err != nil {
 		return c.Error(nil, err.Error())
 	}
-
-	user := &model.User{
-		Username:        form.Username,
-		Password:        p,
-		Name:            form.Name,
-		Email:           form.Email,
-		Note:            form.Note,
-		LicensedDevices: form.LicensedDevices,
-		LoginVerify:     form.LoginVerify,
-		Status:          form.Status,
-		IsAdmin:         form.IsAdmin,
-	}
-
-	// 要绑定2fa
-	if form.LoginVerify == model.LOGIN_TFA_CHECK {
-		if !totp.Validate(form.TwoFactorAuthCode, form.TwoFactorAuthSecret) {
-			return c.Error(nil, "TFA_Validate_Err")
-		}
-		user.TwoFactorAuthSecret = form.TwoFactorAuthSecret
-	}
-
-	_, err = c.Db.Insert(user)
-	if err != nil {
-		return c.Error(nil, err.Error())
-	}
-
 	return c.Success(nil, "UserAddSuccess")
 }
 
@@ -159,59 +113,9 @@ func (c *UsersController) HandleEdit() mvc.Result {
 		return c.Error(nil, err.Error())
 	}
 
-	if form.Id <= 0 {
-		return c.Error(nil, "DataError")
-	}
-
-	if form.LicensedDevices < 0 {
-		form.LicensedDevices = 0
-	}
-
-	p := ""
-	if form.Password != "" {
-		p, err = util.Password(form.Password)
-		if err != nil {
-			return c.Error(nil, err.Error())
-		}
-	}
-
-	if form.Name == "" {
-		form.Name = form.Username
-	}
-
-	newUser := &model.User{
-		Name:            form.Name,
-		Email:           form.Email,
-		Note:            form.Note,
-		LicensedDevices: form.LicensedDevices,
-		LoginVerify:     form.LoginVerify,
-		Status:          form.Status,
-		IsAdmin:         form.IsAdmin,
-	}
-
-	if p != "" {
-		newUser.Password = p
-	}
-
-	var user model.User
-	_, err = c.Db.Where("id = ?", form.Id).Get(&user)
-	if err != nil {
+	if err = service.EditAccount(c.Db, form); err != nil {
 		return c.Error(nil, err.Error())
 	}
-
-	// 要绑定2fa
-	if form.LoginVerify == model.LOGIN_TFA_CHECK && form.TwoFactorAuthSecret != user.TwoFactorAuthSecret {
-		if !totp.Validate(form.TwoFactorAuthCode, form.TwoFactorAuthSecret) {
-			return c.Error(nil, "TFA_Validate_Err")
-		}
-		newUser.TwoFactorAuthSecret = form.TwoFactorAuthSecret
-	}
-
-	_, err = c.Db.Where("id = ?", form.Id).MustCols("licensed_devices", "status", "is_admin").Update(newUser)
-	if err != nil {
-		return c.Error(nil, err.Error())
-	}
-
 	return c.Success(nil, "UserUpdateSuccess")
 }
 

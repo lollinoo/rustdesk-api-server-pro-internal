@@ -4,16 +4,16 @@ export function fetchUserList(params: any) {
   return request<Api.UserManagement.UserList>({ url: '/users/list', params });
 }
 
-export function addUser(data: Api.UserManagement.User) {
+export function addUser(data: Api.UserManagement.UserForm) {
   return request({ url: '/users/add', method: 'post', data });
 }
 
-export function editUser(data: Api.UserManagement.User) {
+export function editUser(data: Api.UserManagement.UserForm) {
   return request({ url: '/users/edit', method: 'post', data });
 }
 
-export function getTOTP(data: Api.UserManagement.User) {
-  return request({ url: '/users/totp', method: 'post', data });
+export function getTOTP(username: string) {
+  return request<{ url: string; key: string }>({ url: '/users/totp', method: 'post', data: { username } });
 }
 
 export function delUser(data: any) {

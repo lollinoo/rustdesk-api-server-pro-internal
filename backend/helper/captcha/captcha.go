@@ -1,25 +1,36 @@
 package captcha
 
 import (
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mojocn/base64Captcha"
 )
 
-var store = base64Captcha.DefaultMemStore
+// The underlying store periodically collects old entries. Enforce the deadline
+// at verification as well, including when no further captchas were generated.
+type challengeStore struct {
+	base64Captcha.Store
+	now func() time.Time
+}
 
-func VerifyCode(codeID string, code string) bool {
-	if codeID == "" {
-		return false
-	}
-	vv := store.Get(codeID, true)
-	vv = strings.TrimSpace(vv)
-	code = strings.TrimSpace(code)
+func (s *challengeStore) Set(id, answer string) error {
+	expiry := s.now().Add(10 * time.Minute).Unix()
+	return s.Store.Set(id, strconv.FormatInt(expiry, 10)+" "+answer)
+}
 
-	if strings.EqualFold(vv, code) {
-		return true
-	}
-	return false
+func (s *challengeStore) Verify(id, answer string, clear bool) bool {
+	expiry, want, ok := strings.Cut(s.Get(id, clear), " ")
+	deadline, err := strconv.ParseInt(expiry, 10, 64)
+	answer = strings.TrimSpace(answer)
+	return ok && err == nil && s.now().Unix() < deadline && want != "" && answer != "" && strings.EqualFold(want, answer)
+}
+
+var store = &challengeStore{Store: base64Captcha.DefaultMemStore, now: time.Now}
+
+func VerifyCode(id, answer string) bool {
+	return id != "" && store.Verify(id, answer, true)
 }
 
 func CreateCaptcha() (string, string) {

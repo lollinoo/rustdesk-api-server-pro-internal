@@ -62,6 +62,9 @@ func (c *SystemController) PostHeartbeat() mvc.Result {
 		}
 	}
 
+	if has && device.Uuid != form.Uuid {
+		return mvc.Response{Code: iris.StatusConflict, Object: iris.Map{"error": "device enrollment conflicts with stored identity"}}
+	}
 	if !has {
 		device.RustdeskId = form.RustdeskId
 		device.Uuid = form.Uuid
@@ -69,7 +72,7 @@ func (c *SystemController) PostHeartbeat() mvc.Result {
 		device.IsOnline = true
 		_, err = c.Db.Insert(&device)
 	} else {
-		_, err = c.Db.ID(device.Id).Cols("is_online", "conns").Update(&model.Device{
+		_, err = c.Db.ID(device.Id).And("uuid = ?", form.Uuid).Cols("is_online", "conns").Update(&model.Device{
 			IsOnline: true,
 			Conns:    len(form.Conns),
 		})
@@ -118,6 +121,9 @@ func (c *SystemController) PostSysinfo() mvc.Result {
 		}
 	}
 
+	if has && device.Uuid != form.Uuid {
+		return mvc.Response{Code: iris.StatusConflict, Object: iris.Map{"error": "device enrollment conflicts with stored identity"}}
+	}
 	if !has {
 		return mvc.Response{
 			Text: "ID_NOT_FOUND",
@@ -130,10 +136,9 @@ func (c *SystemController) PostSysinfo() mvc.Result {
 	device.Memory = form.Memory
 	device.Os = form.Os
 	device.Username = form.Username
-	device.Uuid = form.Uuid
 	device.Version = NormalizeReportedVersion(form.Version, form.Ver)
 
-	_, err = c.Db.ID(device.Id).Cols("cpu", "hostname", "memory", "os", "username", "uuid", "version").Update(&device)
+	_, err = c.Db.ID(device.Id).And("uuid = ?", form.Uuid).Cols("cpu", "hostname", "memory", "os", "username", "version").Update(&device)
 	if err != nil {
 		return mvc.Response{Code: iris.StatusInternalServerError, Object: iris.Map{"error": "Could not save system information"}}
 	}

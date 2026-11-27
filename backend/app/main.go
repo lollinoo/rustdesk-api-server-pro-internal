@@ -2,6 +2,8 @@ package app
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"rustdesk-api-server-pro/app/middleware"
 	"rustdesk-api-server-pro/config"
 	"rustdesk-api-server-pro/db"
@@ -34,9 +36,17 @@ func newApp(cfg *config.ServerConfig) (*iris.Application, error) {
 		app.Use(middleware.RequestLogger())
 	}
 
-	SetRoute(app)
+	SetRoute(app, cfg)
 
-	app.HandleDir("/", iris.Dir(cfg.HttpConfig.StaticDir))
+	staticDir := cfg.HttpConfig.StaticDir
+	if staticDir == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			return nil, fmt.Errorf("locate packaged web assets: %w", err)
+		}
+		staticDir = filepath.Join(filepath.Dir(exe), "dist")
+	}
+	app.HandleDir("/", iris.Dir(staticDir))
 
 	return app, nil
 }

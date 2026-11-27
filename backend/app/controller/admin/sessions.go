@@ -6,7 +6,6 @@ import (
 	"rustdesk-api-server-pro/app/model"
 	"rustdesk-api-server-pro/config"
 	"rustdesk-api-server-pro/db"
-	"rustdesk-api-server-pro/util"
 
 	"github.com/kataras/iris/v12"
 	"github.com/kataras/iris/v12/mvc"
@@ -82,12 +81,14 @@ func (c *SessionsController) HandleKill() mvc.Result {
 	if err != nil {
 		return c.Error(nil, err.Error())
 	}
-	ids := util.RemoveElement(params.Ids, 1)
-	_, err = c.Db.In("id", ids).Cols("status").Update(&model.AuthToken{
+	if len(params.Ids) == 0 {
+		return c.Error(nil, "DataError")
+	}
+	affected, err := c.Db.In("id", params.Ids).Where("is_admin=0 AND status=1").Cols("status").Update(&model.AuthToken{
 		Status: 0,
 	})
 	if err != nil {
 		return c.Error(nil, err.Error())
 	}
-	return c.Success(nil, "SessionKillSuccess")
+	return c.Success(iris.Map{"revoked": affected}, "SessionKillSuccess")
 }

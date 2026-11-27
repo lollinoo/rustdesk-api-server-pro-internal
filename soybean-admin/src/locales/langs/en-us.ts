@@ -266,6 +266,7 @@ const local: App.I18n.Schema = {
       password: 'Password',
       name: 'Nickname',
       email: 'Email',
+      note: 'Note',
       licensed_devices: 'Licensed Devices',
       login_verify: 'Login Verify',
       status: 'Status',
@@ -299,6 +300,9 @@ const local: App.I18n.Schema = {
     audit: {
       username: 'Username',
       type: 'Type',
+      source: 'Report source',
+      verified: 'Authenticated',
+      unverified: 'Legacy (unverified)',
       conn_id: 'Connect Id',
       rustdesk_id: 'Rustdesk ID',
       ip: 'IP',

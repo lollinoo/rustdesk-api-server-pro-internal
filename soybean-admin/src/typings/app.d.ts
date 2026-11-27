@@ -490,6 +490,7 @@ declare namespace App {
           password: string;
           name: string;
           email: string;
+          note: string;
           licensed_devices: string;
           login_verify: string;
           status: string;
@@ -523,6 +524,9 @@ declare namespace App {
         audit: {
           username: string;
           type: string;
+          source: string;
+          verified: string;
+          unverified: string;
           conn_id: string;
           rustdesk_id: string;
           ip: string;

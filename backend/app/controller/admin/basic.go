@@ -14,15 +14,11 @@ type basicController struct {
 	Db  *xorm.Engine
 }
 
-func (c *basicController) GetUser() *model.User {
+func (c *basicController) currentUser() *model.User {
 	return c.Ctx.Values().Get(config.AdminUserKey).(*model.User)
 }
 
-func (c *basicController) GetToken() string {
-	return c.Ctx.Values().Get(config.AdminAuthTokenString).(string)
-}
-
-func (c *basicController) GetAuthToken() *model.AuthToken {
+func (c *basicController) currentAuthToken() *model.AuthToken {
 	return c.Ctx.Values().Get(config.AdminAuthToken).(*model.AuthToken)
 }
 

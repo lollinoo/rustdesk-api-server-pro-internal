@@ -18,7 +18,7 @@ func (c *PeerController) GetPeers() mvc.Result {
 	pageSize := c.Ctx.URLParamIntDefault("pageSize", 10)
 	status := c.Ctx.URLParamIntDefault("status", 1)
 
-	user := c.GetUser()
+	user := c.currentUser()
 
 	query := func() *xorm.Session {
 		q := c.Db.Table(&model.Peer{}).Where("user_id = ?", user.Id)
