@@ -3,12 +3,10 @@ package admin
 import (
 	"os"
 	"rustdesk-api-server-pro/app/form/admin"
-	"rustdesk-api-server-pro/app/model"
+	"rustdesk-api-server-pro/app/form/api"
+	"rustdesk-api-server-pro/app/service"
 	"rustdesk-api-server-pro/config"
 	"rustdesk-api-server-pro/helper/captcha"
-	"rustdesk-api-server-pro/util"
-	"strconv"
-	"time"
 
 	"github.com/kataras/iris/v12"
 	"github.com/kataras/iris/v12/mvc"
@@ -26,49 +24,23 @@ func (c *AuthController) PostAuthLogin() mvc.Result {
 		return c.Error(nil, err.Error())
 	}
 
-	if os.Getenv("E2E_SKIP_CAPTCHA") != "true" && !captcha.VerifyCode(loginForm.CaptchaId, loginForm.Code) {
-		return c.Error(nil, "CaptchaError")
+	auth := service.NewUserService(c.Cfg, c.Db)
+	var result iris.Map
+	if loginForm.Secret != "" {
+		result = auth.Finish(api.LoginForm{Secret: loginForm.Secret, VerificationCode: loginForm.VerificationCode}, true, loginForm.Factor)
+	} else {
+		if os.Getenv("E2E_SKIP_CAPTCHA") != "true" && !captcha.VerifyCode(loginForm.CaptchaId, loginForm.Code) {
+			return c.Error(nil, "CaptchaError")
+		}
+		result = auth.Start(api.LoginForm{Username: loginForm.Username, Password: loginForm.Password}, true)
 	}
-
-	var user model.User
-	get, err := c.Db.Where("username = ? and is_admin = 1", loginForm.Username).Get(&user)
-	if err != nil {
-		return c.Error(nil, err.Error())
+	if msg, ok := result["error"].(string); ok {
+		if msg == "Username Or Password Error" {
+			msg = "UsernameOrPasswordError"
+		}
+		return c.Error(nil, msg)
 	}
-
-	if !get {
-		return c.Error(nil, "UserNotExists")
-	}
-
-	if !util.PasswordVerify(loginForm.Password, user.Password) {
-		return c.Error(nil, "UsernameOrPasswordError")
-	}
-
-	// make other tokens expired
-	_, _ = c.Db.Where("user_id = ? and status = 1 and is_admin = 1", user.Id).Cols("status").Update(&model.AuthToken{
-		Status: 0,
-	})
-
-	signStr := strconv.Itoa(user.Id) + user.Username + time.Now().String()
-	token := util.HmacSha256(signStr, c.Cfg.SignKey)
-	expired := 2 * time.Hour // 2 hours
-
-	authToken := &model.AuthToken{
-		UserId:  user.Id,
-		Token:   token,
-		Expired: time.Now().Add(expired),
-		IsAdmin: true,
-		Status:  1,
-	}
-
-	_, err = c.Db.Insert(authToken)
-	if err != nil {
-		return c.Error(nil, err.Error())
-	}
-
-	return c.Success(iris.Map{
-		"token": token,
-	}, "ok")
+	return c.Success(result, "ok")
 }
 
 func (c *AuthController) GetAuthCaptcha() mvc.Result {
