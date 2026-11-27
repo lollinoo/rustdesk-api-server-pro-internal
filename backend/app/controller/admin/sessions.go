@@ -1,6 +1,8 @@
 package admin
 
 import (
+	"time"
+
 	"rustdesk-api-server-pro/app/model"
 	"rustdesk-api-server-pro/config"
 	"rustdesk-api-server-pro/db"
@@ -26,15 +28,16 @@ func (c *SessionsController) HandleList() mvc.Result {
 	username := c.Ctx.URLParamDefault("username", "")
 	created_at_0 := c.Ctx.URLParamDefault("created_at[0]", "")
 	created_at_1 := c.Ctx.URLParamDefault("created_at[1]", "")
+	now := time.Now().In(c.Db.DatabaseTZ).Format(config.TimeFormat)
 	query := func() *xorm.Session {
 		q := c.Db.Table(&model.AuthToken{})
 		q.Join("INNER", &model.User{}, "auth_token.user_id = user.id")
-		q.Where("auth_token.status = 1 and auth_token.is_admin = 0")
+		q.Where("auth_token.status = 1 and auth_token.is_admin = 0 and auth_token.expired > ?", now)
 		if username != "" {
 			q.Where("user.username = ?", username)
 		}
 		if created_at_0 != "" && created_at_1 != "" {
-			q.Where("created_at BETWEEN ? AND ?", created_at_0, created_at_1)
+			q.Where("auth_token.created_at BETWEEN ? AND ?", created_at_0, created_at_1)
 		}
 		q.Desc("auth_token.id")
 		return q
