@@ -61,6 +61,7 @@ To validate the workflow definitions locally, run `woodpecker-cli lint --strict 
 
 - Covered cases: `login`, `devices`, `users`, `audit`
 - E2E test files are under `soybean-admin/tests/e2e`
+- Filter tests use Python 3 to seed the test server’s SQLite database and remove their rows afterwards. Set `E2E_SQLITE_PATH` when the test database is outside `backend/server.db`.
 
 ### Prerequisites
 

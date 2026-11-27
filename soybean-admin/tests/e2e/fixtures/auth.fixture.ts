@@ -10,7 +10,7 @@ export const test = base.extend<AuthFixtures>({
     await use(async () => {
       const username = process.env.E2E_ADMIN_USER || 'admin';
       const password = process.env.E2E_ADMIN_PASS || 'admin123456';
-      const loginPath = `${baseURL}/login/pwd-login`;
+      const loginPath = `${baseURL}/#/login/pwd-login`;
 
       await page.goto(loginPath, { waitUntil: 'domcontentloaded' });
       await page.getByPlaceholder(/Please enter user name|请输入用户名/).fill(username);

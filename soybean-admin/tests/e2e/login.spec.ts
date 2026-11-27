@@ -8,7 +8,7 @@ test.describe('login e2e', () => {
   });
 
   test('错误密码登录失败', async ({ page, baseURL }) => {
-    const loginPath = `${baseURL}/login/pwd-login`;
+    const loginPath = `${baseURL}/#/login/pwd-login`;
     await page.goto(loginPath, { waitUntil: 'domcontentloaded' });
 
     await page.getByPlaceholder(/Please enter user name|请输入用户名/).fill(process.env.E2E_ADMIN_USER || 'admin');

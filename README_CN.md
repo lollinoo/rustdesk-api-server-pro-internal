@@ -45,6 +45,7 @@ Rustdesk Api Server Pro
 
 - 覆盖场景：`login`、`devices`、`users`、`audit`
 - 用例目录：`soybean-admin/tests/e2e`
+- 筛选测试通过 Python 3 写入临时数据，并在测试后删除。测试数据库不在 `backend/server.db` 时，请设置 `E2E_SQLITE_PATH`。
 
 ### 前置条件
 
