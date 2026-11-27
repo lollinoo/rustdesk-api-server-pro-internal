@@ -131,6 +131,10 @@ func (c *AddressBookPeerController) HandleAbPeerAdd() mvc.Result {
 		SameServer:       bool(form.SameServer),
 	}
 	err = c.writeForOwner(ab.UserId, func(session *xorm.Session) error {
+		exists, err := session.Where("user_id=? AND ab_id=? AND rustdesk_id=?", ab.UserId, ab.Id, peer.RustdeskId).Exist(&model.Peer{})
+		if err != nil || exists {
+			return err
+		}
 		room, err := accountHasRoom(session, ab.UserId, false, 1)
 		if err != nil {
 			return err

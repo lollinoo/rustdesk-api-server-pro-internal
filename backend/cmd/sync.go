@@ -36,6 +36,9 @@ var dbSyncCmd = &cobra.Command{
 			new(model.SystemSettings),
 			new(model.MailTemplate),
 		}
+		if err := db.PreparePeerIdentity(engine); err != nil {
+			return fmt.Errorf("prepare peer identities: %w", err)
+		}
 		err = engine.Sync(models...)
 		if err != nil {
 			return fmt.Errorf("synchronize database schema: %w", err)

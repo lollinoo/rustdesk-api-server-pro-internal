@@ -238,3 +238,25 @@ func TestAccountBookQuota(t *testing.T) {
 		t.Errorf("legacy replacement exceeded shared quota: %s", rec.Body)
 	}
 }
+
+func TestRepeatAddKeepsEditablePeer(t *testing.T) {
+	f := books(t)
+	f.insert(&model.AddressBook{UserId: 1, Guid: "book", MaxPeer: 1})
+	const add = "/api/ab/peer/add/book"
+	done := make(chan *httptest.ResponseRecorder, 4)
+	for i := 0; i < cap(done); i++ {
+		go func() { done <- f.call("POST", add, `{"id":"a","alias":"created"}`, 1) }()
+	}
+	for i := 0; i < cap(done); i++ {
+		rec := <-done
+		if rec.Code != 200 || rec.Body.Len() != 0 {
+			t.Error(rec.Body)
+		}
+	}
+	f.success("PUT", "/api/ab/peer/update/book", `{"id":"a","alias":"edited"}`, 1)
+	f.success("POST", add, `{"id":"a","alias":"created"}`, 1)
+	var peers []model.Peer
+	if err := f.engine.Find(&peers); err != nil || len(peers) != 1 || peers[0].Alias != "edited" {
+		t.Fatalf("peers %+v, err %v", peers, err)
+	}
+}
