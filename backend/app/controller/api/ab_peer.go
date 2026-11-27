@@ -193,13 +193,22 @@ func (c *AddressBookPeerController) HandleAbPeerUpdate() mvc.Result {
 	}
 
 	updates := make(map[string]any)
-	for _, field := range []string{"alias", "note", "hash", "password", "username", "hostname", "platform"} {
+	for _, field := range []string{"alias", "note", "hash", "password", "username", "hostname", "platform", "rdpPort", "rdpUsername", "loginName"} {
 		if raw, ok := fields[field]; ok {
 			var value string
 			if err := json.Unmarshal(raw, &value); err != nil {
 				return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "invalid " + field}}
 			}
 			updates[field] = value
+		}
+	}
+	for field, column := range map[string]string{"forceAlwaysRelay": "forceAlwaysRelay", "same_server": "sameServer"} {
+		if raw, ok := fields[field]; ok {
+			var value api.PeerServerFlag
+			if err := json.Unmarshal(raw, &value); err != nil {
+				return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "invalid " + field}}
+			}
+			updates[column] = bool(value)
 		}
 	}
 	if raw, ok := fields["tags"]; ok {

@@ -1,0 +1,95 @@
+package e2e
+
+import (
+	"fmt"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"rustdesk-api-server-pro/app"
+	"rustdesk-api-server-pro/app/model"
+	"rustdesk-api-server-pro/config"
+
+	"github.com/kataras/iris/v12"
+	"xorm.io/xorm"
+)
+
+type bookFixture struct {
+	t      *testing.T
+	engine *xorm.Engine
+	app    *iris.Application
+}
+
+func books(t *testing.T) *bookFixture {
+	t.Helper()
+	engine, err := xorm.NewEngine("sqlite", filepath.Join(t.TempDir(), "books.db")+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { engine.Close() })
+	if err := engine.Sync(new(model.User), new(model.AuthToken), new(model.AddressBook), new(model.Peer), new(model.Tags), new(model.AddressBookTag), new(model.Device)); err != nil {
+		t.Fatal(err)
+	}
+	application := iris.New()
+	application.RegisterDependency(engine, config.GetDefaultServerConfig())
+	app.SetRoute(application)
+	if err := application.Build(); err != nil {
+		t.Fatal(err)
+	}
+	f := &bookFixture{t, engine, application}
+	for i := 1; i <= 2; i++ {
+		f.insert(&model.User{Id: i, Username: fmt.Sprintf("account%d", i), Status: 1}, &model.AuthToken{UserId: i, Token: fmt.Sprintf("token%d", i), Status: 1, Expired: time.Now().Add(time.Hour)})
+	}
+	return f
+}
+
+func (f *bookFixture) insert(rows ...any) {
+	f.t.Helper()
+	if _, err := f.engine.Insert(rows...); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *bookFixture) call(method, path, body string, account int) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", fmt.Sprintf("Bearer token%d", account))
+	rec := httptest.NewRecorder()
+	f.app.ServeHTTP(rec, req)
+	return rec
+}
+
+func (f *bookFixture) success(method, path, body string, account int) {
+	f.t.Helper()
+	r := f.call(method, path, body, account)
+	if r.Code != 200 || r.Body.Len() != 0 {
+		f.t.Fatalf("%s %s returned %d %s", method, path, r.Code, r.Body)
+	}
+}
+
+func TestPeerConnectionEdits(t *testing.T) {
+	f := books(t)
+	f.insert(&model.AddressBook{Guid: "book", UserId: 1})
+	f.success("POST", "/api/ab/peer/add/book", `{"id":"a","alias":"saved"}`, 1)
+	for _, enabled := range []bool{true, false} {
+		value := ""
+		if enabled {
+			value = "22"
+		}
+		body := fmt.Sprintf(`{"id":"a","rdpPort":%q,"rdpUsername":%q,"loginName":%q,"same_server":%t,"forceAlwaysRelay":"%t"}`, value, value, value, enabled, enabled)
+		f.success("PUT", "/api/ab/peer/update/book", body, 1)
+		var list struct{ Data []map[string]any }
+		rec := f.call("POST", "/api/ab/peers?ab=book", "", 1)
+		decodeJSON(t, rec, &list)
+		if len(list.Data) != 1 {
+			t.Fatal(rec.Body)
+		}
+		for k, want := range map[string]any{"rdpPort": value, "rdpUsername": value, "loginName": value, "same_server": enabled, "forceAlwaysRelay": fmt.Sprint(enabled), "alias": "saved"} {
+			if list.Data[0][k] != want {
+				t.Errorf("%s = %v, want %v", k, list.Data[0][k], want)
+			}
+		}
+	}
+}
