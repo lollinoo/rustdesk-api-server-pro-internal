@@ -303,3 +303,26 @@ Use "rustdesk-api-server-pro [command] --help" for more information about a comm
 This independently maintained version derives from [lantongxue/rustdesk-api-server-pro](https://github.com/lantongxue/rustdesk-api-server-pro) and includes changes for RustDesk 1.5.3 compatibility and internal deployment. The root [LICENSE](LICENSE) contains the GNU AGPLv3. The original project carries a 2024 copyright notice for lantongxue. Earlier upstream documentation described the project as MIT. Soybean Admin components retain their [MIT license and copyright notice](soybean-admin/LICENSE).
 
 When deploying a modified version, make its Corresponding Source available to users who interact with it over a network. Set `VITE_SOURCE_URL` to a location those users can access for the exact deployed revision. Pass it to Docker as `--build-arg VITE_SOURCE_URL=<url>`.
+
+### Authenticating device reports
+
+The heartbeat, system information, connection audit, file audit and alarm endpoints require an enrolled signing device or an authenticated device gateway that signs on its behalf. Stock clients sending unsigned reports receive HTTP 401. Account login alone does not enroll a device. The admin console and account login keep their existing authentication mechanisms.
+
+Generate a separate Ed25519 key pair for each device. Store the private key on the reporting device or its trusted gateway. Configure the server with the device ID, UUID and standard Base64 encoding of the **raw 32-byte public key**, then restart it. Missing registrations disable reporting for the device. Replace the public key to rotate the credential or remove the registration to revoke it.
+
+```yaml
+deviceReports:
+  "100200300":
+    uuid: "your-device-uuid"
+    publicKey: "<base64-encoded raw Ed25519 public key>"
+```
+
+Send reports over HTTPS. Set `X-Report-Time` to the current Unix time in seconds. Join the following five strings with a single LF between strings and no trailing newline. Sign these UTF-8 bytes using Ed25519 and put the standard Base64 signature in `X-Report-Signature`.
+
+1. The literal `rustdesk-report-v1`
+2. The uppercase HTTP method
+3. The escaped HTTP path seen by the API server, excluding the query string
+4. The exact value of `X-Report-Time`
+5. The lowercase hexadecimal SHA-256 digest of the JSON body bytes
+
+Include the registered `id` and `uuid` in the body. The server allows two minutes of clock skew and at most 1 MiB per report. Every audit event also requires a UUID `nonce`; reuse the same nonce when retrying an event. The server retains successful audit nonces for five minutes. Use the session-token-bound `PUT /api/audit` flow to edit a note. The older note mutation through connection reports is retired.

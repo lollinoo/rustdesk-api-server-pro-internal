@@ -77,18 +77,19 @@ func (c *AuditController) HandleList() mvc.Result {
 			closedAt = a.ClosedAt.Format(config.TimeFormat)
 		}
 		list = append(list, iris.Map{
-			"id":           a.Id,
-			"conn_id":      a.ConnId,
-			"rustdesk_id":  a.RustdeskId,
-			"ip":           a.IP,
-			"session_id":   a.SessionId,
-			"uuid":         a.Uuid,
-			"type":         a.Type,
-			"note":         a.Note,
-			"primary_auth": a.PrimaryAuth,
-			"two_factor":   a.TwoFactor,
-			"closed_at":    closedAt,
-			"created_at":   a.CreatedAt.Format(config.TimeFormat),
+			"report_verified": a.ReportVerified,
+			"id":              a.Id,
+			"conn_id":         a.ConnId,
+			"rustdesk_id":     a.RustdeskId,
+			"ip":              a.IP,
+			"session_id":      a.SessionId,
+			"uuid":            a.Uuid,
+			"type":            a.Type,
+			"note":            a.Note,
+			"primary_auth":    a.PrimaryAuth,
+			"two_factor":      a.TwoFactor,
+			"closed_at":       closedAt,
+			"created_at":      a.CreatedAt.Format(config.TimeFormat),
 		})
 	}
 	return c.Success(iris.Map{
@@ -140,13 +141,14 @@ func (c *AuditController) HandleFileTransferList() mvc.Result {
 	list := make([]iris.Map, 0)
 	for _, a := range fileTransferList {
 		list = append(list, iris.Map{
-			"id":          a.Id,
-			"rustdesk_id": a.RustdeskId,
-			"peer_id":     a.PeerId,
-			"path":        a.Path,
-			"uuid":        a.Uuid,
-			"type":        a.Type,
-			"created_at":  a.CreatedAt.Format(config.TimeFormat),
+			"report_verified": a.ReportVerified,
+			"id":              a.Id,
+			"rustdesk_id":     a.RustdeskId,
+			"peer_id":         a.PeerId,
+			"path":            a.Path,
+			"uuid":            a.Uuid,
+			"type":            a.Type,
+			"created_at":      a.CreatedAt.Format(config.TimeFormat),
 		})
 	}
 	return c.Success(iris.Map{
