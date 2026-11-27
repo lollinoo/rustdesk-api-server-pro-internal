@@ -37,14 +37,16 @@ if [ -n "${PR_BODY+set}" ] && ! [[ $PR_BODY =~ $DF_CLOSES_REGEX ]]; then
 fi
 
 while read -r _ _ file tpl; do
-  old=$(git show "$MB:$file" 2> /dev/null) || continue
-  new=$(git show "HEAD:$file" 2> /dev/null) || continue
+  if ! new=$(git show "HEAD:$file" 2>/dev/null) || ! new_version=$(df_version_in "$new" "$tpl"); then
+    err "$file: missing declared version file or invalid version field."
+    continue
+  fi
+  old=$(git show "$MB:$file" 2>/dev/null) || continue
   old_version=$(df_version_in "$old" "$tpl") || continue
-  new_version=$(df_version_in "$new" "$tpl") || continue
   if [ "$old_version" != "$new_version" ]; then
     err "$file: version changed $old_version -> $new_version on a branch (bumps happen automatically after the merge)."
   fi
-done < <(df_packages)
+done < <(df_packages_at HEAD)
 
 if git cat-file -e "$MB:CHANGELOG.md" 2> /dev/null && ! git diff --quiet "$MB" HEAD -- CHANGELOG.md; then
   err 'CHANGELOG.md changed on a branch (it is written automatically after the merge).'
