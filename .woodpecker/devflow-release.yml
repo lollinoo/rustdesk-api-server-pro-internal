@@ -4,7 +4,9 @@ when:
   - event: manual
     branch: master
 
-concurrency: 1
+concurrency:
+  group: rustdesk-build
+  limit: 1
 
 clone:
   - name: git

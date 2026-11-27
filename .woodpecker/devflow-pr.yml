@@ -3,7 +3,9 @@ when:
     branch: master
 
 # Bound simultaneous cold dependency trees on the shared runner disk.
-concurrency: 1
+concurrency:
+  group: rustdesk-build
+  limit: 1
 
 clone:
   - name: git
