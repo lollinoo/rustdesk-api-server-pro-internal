@@ -46,19 +46,20 @@ func (c *AuditController) PostAuditConn() mvc.Result {
 	return c.writeAudit("conn", form.AuditEvent, func(db *xorm.Session) error {
 		if form.Action == "new" {
 			_, err := db.Insert(&model.Audit{
-				ConnId:       form.ConnId,
-				RustdeskId:   form.Id,
-				IP:           form.IP,
-				SessionId:    sessionID,
-				Uuid:         form.Uuid,
-				Guid:         uuid.NewString(),
-				ConnAuditRef: form.ConnAuditRef,
+				ReportVerified: true,
+				ConnId:         form.ConnId,
+				RustdeskId:     form.Id,
+				IP:             form.IP,
+				SessionId:      sessionID,
+				Uuid:           form.Uuid,
+				Guid:           uuid.NewString(),
+				ConnAuditRef:   form.ConnAuditRef,
 			})
 			return err
 		}
 
 		var audit model.Audit
-		query := db.Where("rustdesk_id = ? AND uuid = ? AND conn_id = ?", form.Id, form.Uuid, form.ConnId)
+		query := db.Where("rustdesk_id = ? AND uuid = ? AND conn_id = ? AND report_verified = 1", form.Id, form.Uuid, form.ConnId)
 		if form.Action == "close" && sessionID != "0" {
 			query.And("(session_id = ? OR session_id = '0' OR session_id = '')", sessionID)
 		}
@@ -104,14 +105,15 @@ func (c *AuditController) PostAuditFile() mvc.Result {
 	}
 	return c.writeAudit("file", form.AuditEvent, func(db *xorm.Session) error {
 		_, err := db.Insert(&model.FileTransfer{
-			RustdeskId: form.Id,
-			ConnId:     form.ConnId,
-			Info:       form.Info,
-			IsFile:     form.IsFile,
-			Path:       form.Path,
-			PeerId:     form.PeerId,
-			Type:       form.Type,
-			Uuid:       form.Uuid,
+			ReportVerified: true,
+			RustdeskId:     form.Id,
+			ConnId:         form.ConnId,
+			Info:           form.Info,
+			IsFile:         form.IsFile,
+			Path:           form.Path,
+			PeerId:         form.PeerId,
+			Type:           form.Type,
+			Uuid:           form.Uuid,
 		})
 		return err
 	})
@@ -124,12 +126,13 @@ func (c *AuditController) PostAuditAlarm() mvc.Result {
 	}
 	return c.writeAudit("alarm", form.AuditEvent, func(db *xorm.Session) error {
 		_, err := db.Insert(&model.AuditAlarm{
-			RustdeskId:   form.Id,
-			Uuid:         form.Uuid,
-			ConnId:       form.ConnId,
-			Type:         form.Type,
-			Info:         form.Info,
-			ConnAuditRef: form.ConnAuditRef,
+			ReportVerified: true,
+			RustdeskId:     form.Id,
+			Uuid:           form.Uuid,
+			ConnId:         form.ConnId,
+			Type:           form.Type,
+			Info:           form.Info,
+			ConnAuditRef:   form.ConnAuditRef,
 		})
 		return err
 	})
