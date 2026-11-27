@@ -32,16 +32,22 @@ var dbSyncCmd = &cobra.Command{
 			new(model.AuditNonce),
 			new(model.FileTransfer),
 			new(model.Device),
-			new(model.AddressBook),
+			new(model.AddressBook), new(model.AddressBookGrant),
 			new(model.AddressBookTag),
 			new(model.MailLogs),
 			new(model.VerifyCode),
 			new(model.SystemSettings),
 			new(model.MailTemplate),
 		}
+		if err := db.PreparePeerIdentity(engine); err != nil {
+			return fmt.Errorf("prepare peer identities: %w", err)
+		}
 		err = engine.Sync(models...)
 		if err != nil {
 			return fmt.Errorf("synchronize database schema: %w", err)
+		}
+		if err := db.MigratePersonalBooks(engine); err != nil {
+			return fmt.Errorf("reconcile personal books: %w", err)
 		}
 		fmt.Println("Database tables sync success")
 		return nil

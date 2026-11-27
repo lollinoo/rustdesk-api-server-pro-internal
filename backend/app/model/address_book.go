@@ -7,17 +7,18 @@ const MaxPeer = 0
 const LegacyAddressBookName = "Legacy address book"
 
 type AddressBook struct {
-	Id        int       `xorm:"'id' int notnull pk autoincr"`
-	UserId    int       `xorm:"'user_id' int"`
-	Guid      string    `xorm:"'guid' varchar(64)"`
-	Name      string    `xorm:"'name' varchar(255)"`
-	Owner     string    `xorm:"'owner' varchar(255)"` // 归属人：用户名
-	Note      string    `xorm:"'note' varchar(255)"`
-	Rule      int       `xorm:"'rule' int"`       // 1 read 2 read&write 3 fullcontrol
-	MaxPeer   int       `xorm:"'max_peer' int"`   // 一个ab最大能存peer数量
-	Shared    bool      `xorm:"'shared' tinyint"` // 设置是否共享地址簿
-	CreatedAt time.Time `xorm:"'created_at' datetime created"`
-	UpdatedAt time.Time `xorm:"'updated_at' datetime updated"`
+	PersonalOwner *int      `xorm:"'personal_owner' int unique"`
+	Id            int       `xorm:"'id' int notnull pk autoincr"`
+	UserId        int       `xorm:"'user_id' int"`
+	Guid          string    `xorm:"'guid' varchar(64)"`
+	Name          string    `xorm:"'name' varchar(255)"`
+	Owner         string    `xorm:"'owner' varchar(255)"` // 归属人：用户名
+	Note          string    `xorm:"'note' varchar(255)"`
+	Rule          int       `xorm:"'rule' int"`       // 1 read 2 read&write 3 fullcontrol
+	MaxPeer       int       `xorm:"'max_peer' int"`   // 一个ab最大能存peer数量
+	Shared        bool      `xorm:"'shared' tinyint"` // 设置是否共享地址簿
+	CreatedAt     time.Time `xorm:"'created_at' datetime created"`
+	UpdatedAt     time.Time `xorm:"'updated_at' datetime updated"`
 }
 
 func (m *AddressBook) TableName() string {
@@ -37,3 +38,13 @@ type AddressBookTag struct {
 func (m *AddressBookTag) TableName() string {
 	return "address_book_tag"
 }
+
+// AddressBookGrant assigns sharing rights to one account for one book.
+type AddressBookGrant struct {
+	Id     int `xorm:"'id' int notnull pk autoincr"`
+	AbId   int `xorm:"'ab_id' int notnull unique(member)"`
+	UserId int `xorm:"'user_id' int notnull unique(member)"`
+	Rule   int `xorm:"'rule' int notnull"`
+}
+
+func (*AddressBookGrant) TableName() string { return "address_book_grant" }

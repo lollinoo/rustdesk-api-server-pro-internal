@@ -31,7 +31,7 @@ func TestRustDeskClientHTTP(t *testing.T) {
 	}
 	engine.DatabaseTZ = time.FixedZone("test-db", -8*60*60)
 	t.Cleanup(func() { _ = engine.Close() })
-	if err := engine.Sync(new(model.Device), new(model.User), new(model.AuthToken), new(model.AddressBook),
+	if err := engine.Sync(new(model.Device), new(model.User), new(model.AuthToken), new(model.AddressBook), new(model.AddressBookGrant),
 		new(model.Peer), new(model.AddressBookTag), new(model.Tags), new(model.Audit), new(model.FileTransfer),
 		new(model.AuditNonce), new(model.AuditAlarm), new(model.VerifyCode)); err != nil {
 		t.Fatal(err)
