@@ -1,12 +1,12 @@
 package admin
 
 import (
-	"fmt"
 	"rustdesk-api-server-pro/app/model"
+	"time"
 
-	"github.com/golang-module/carbon/v2"
 	"github.com/kataras/iris/v12"
 	"github.com/kataras/iris/v12/mvc"
+	"rustdesk-api-server-pro/config"
 )
 
 type DashboardController struct {
@@ -44,12 +44,15 @@ func (c *DashboardController) GetDashboardStat() mvc.Result {
 }
 
 func (c *DashboardController) GetDashboardLineCharts() mvc.Result {
-	now := carbon.Now()
-	startOfWeek := now.SetWeekStartsAt(carbon.Monday).StartOfWeek()
-	endOfWeek := now.SetWeekStartsAt(carbon.Monday).EndOfWeek()
+	return c.dashboardLineCharts(time.Now().In(c.Db.DatabaseTZ))
+}
 
-	startOfWeekString := startOfWeek.ToDateTimeString()
-	endOfWeekString := endOfWeek.ToDateTimeString()
+func (c *DashboardController) dashboardLineCharts(now time.Time) mvc.Result {
+	year, month, day := now.Date()
+	today := time.Date(year, month, day, 0, 0, 0, 0, now.Location())
+	monday := today.AddDate(0, 0, -(int(today.Weekday())+6)%7)
+	start := monday.Format(config.TimeFormat)
+	end := monday.AddDate(0, 0, 7).Format(config.TimeFormat)
 
 	type lineChartsData struct {
 		Value int    `json:"value"`
@@ -57,7 +60,7 @@ func (c *DashboardController) GetDashboardLineCharts() mvc.Result {
 	}
 
 	var userList = make([]lineChartsData, 0)
-	err := c.Db.Table(&model.User{}).Select("count(*) as `value`, date(created_at) as `date`").Where("created_at between ? and ?", startOfWeekString, endOfWeekString).GroupBy("`date`").Find(&userList)
+	err := c.Db.Table(&model.User{}).Select("count(*) as `value`, date(created_at) as `date`").Where("created_at >= ? and created_at < ?", start, end).GroupBy("`date`").Find(&userList)
 	if err != nil {
 		return c.Error(nil, err.Error())
 	}
@@ -67,42 +70,42 @@ func (c *DashboardController) GetDashboardLineCharts() mvc.Result {
 		userData[r.Date] = r.Value
 	}
 
-	var peerList = make([]lineChartsData, 0)
-	err = c.Db.Table(&model.Peer{}).Select("count(*) as `value`, date(created_at) as `date`").Where("created_at between ? and ?", startOfWeekString, endOfWeekString).GroupBy("`date`").Find(&peerList)
+	var deviceList = make([]lineChartsData, 0)
+	err = c.Db.Table(&model.Device{}).Select("count(*) as `value`, date(created_at) as `date`").Where("created_at >= ? and created_at < ?", start, end).GroupBy("`date`").Find(&deviceList)
 	if err != nil {
 		return c.Error(nil, err.Error())
 	}
 
-	var peerData = make(map[string]int)
-	for _, r := range peerList {
-		peerData[r.Date] = r.Value
+	var deviceData = make(map[string]int)
+	for _, r := range deviceList {
+		deviceData[r.Date] = r.Value
 	}
 
 	var xDateLine []string
 	var seriesUser []int
-	var seriesPeer []int
-	for i := startOfWeek.Day(); i <= endOfWeek.Day(); i++ {
-		current := carbon.Parse(fmt.Sprintf("%d-%d-%d", startOfWeek.Year(), startOfWeek.Month(), i))
-		s := current.ToDateString()
+	var seriesDevice []int
+	for i := 0; i < 7; i++ {
+		s := monday.AddDate(0, 0, i).Format(time.DateOnly)
 		xDateLine = append(xDateLine, s)
 		seriesUser = append(seriesUser, userData[s])
-		seriesPeer = append(seriesPeer, peerData[s])
+		seriesDevice = append(seriesDevice, deviceData[s])
 	}
 
 	return c.Success(iris.Map{
 		"xAxis": xDateLine,
 		"users": seriesUser,
-		"peer":  seriesPeer,
+		"peer":  seriesDevice,
 	}, "ok")
 }
 
+type pieChartsData struct {
+	Value int    `json:"value"`
+	Name  string `json:"name"`
+}
+
 func (c *DashboardController) GetDashboardPieCharts() mvc.Result {
-	type pieChartsData struct {
-		Value int    `json:"value"`
-		Name  string `json:"name"`
-	}
 	pieMap := make([]pieChartsData, 0)
-	err := c.Db.Table(&model.Peer{}).GroupBy("platform").Select("case when `platform` = '' then 'unknown' else `platform` end as `name`, count(*) as `value`").Find(&pieMap)
+	err := c.Db.Table(&model.Device{}).GroupBy("`name`").Select("coalesce(nullif(os, ''), 'unknown') as `name`, count(*) as `value`").Find(&pieMap)
 	if err != nil {
 		return c.Error(nil, err.Error())
 	}
