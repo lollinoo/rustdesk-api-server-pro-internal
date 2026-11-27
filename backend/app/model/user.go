@@ -11,11 +11,13 @@ const LOGIN_ACCESS_TOKEN string = "access_token"
 type User struct {
 	Id                  int       `xorm:"'id' int notnull pk autoincr"`
 	Username            string    `xorm:"'username' varchar(50)"`
-	Password            string    `xorm:"'password' varchar(255)"`
+	LoginAttempts       int       `xorm:"'login_attempts' int notnull default 0" json:"-"`
+	LoginWindow         int64     `xorm:"'login_window' bigint notnull default 0" json:"-"`
+	Password            string    `json:"-" xorm:"'password' varchar(255)"`
 	Name                string    `xorm:"'name' varchar(100)"`
 	Email               string    `xorm:"'email' varchar(255)"`
-	LoginVerify         string    `xorm:"'login_verify' varchar(20)"` // email_check tfa_check access_token
-	TwoFactorAuthSecret string    `xorm:"'tfa_secret' varchar(255)"`  // 2fa key
+	LoginVerify         string    `xorm:"'login_verify' varchar(20)"`         // email_check tfa_check access_token
+	TwoFactorAuthSecret string    `json:"-" xorm:"'tfa_secret' varchar(255)"` // 2fa key
 	Note                string    `xorm:"'note' varchar(255)"`
 	LicensedDevices     int       `xorm:"'licensed_devices' int"`
 	Status              int       `xorm:"'status' tinyint"` // 0=disabled,1=normal,-1=unverified
