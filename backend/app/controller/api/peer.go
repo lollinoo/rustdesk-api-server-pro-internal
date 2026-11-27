@@ -16,18 +16,35 @@ type PeerController struct {
 func (c *PeerController) GetPeers() mvc.Result {
 	current := c.Ctx.URLParamIntDefault("current", 1)
 	pageSize := c.Ctx.URLParamIntDefault("pageSize", 10)
-	status := c.Ctx.URLParamIntDefault("status", 1)
+	status := c.Ctx.URLParam("status")
+	if status != "" && status != "0" && status != "1" {
+		return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "invalid peer status"}}
+	}
 
 	user := c.currentUser()
 
+	// A peer is online when an associated device currently reports online.
+	const online = "EXISTS (SELECT 1 FROM device WHERE device.rustdesk_id = peer.rustdesk_id AND device.is_online = 1)"
 	query := func() *xorm.Session {
 		q := c.Db.Table(&model.Peer{}).Where("user_id = ?", user.Id)
-		return q.Desc("id")
+		switch status {
+		case "1":
+			q.And(online)
+		case "0":
+			q.And("NOT " + online)
+		}
+		return q
 	}
 
 	pagination := db.NewPagination(current, pageSize)
-	peerList := make([]model.Peer, 0)
-	err := pagination.Paginate(query, &model.Peer{}, &peerList)
+	var peerList []struct {
+		model.Peer `xorm:"extends"`
+		Status     int
+	}
+	total, err := query().Count(&model.Peer{})
+	if err == nil {
+		err = query().Select("peer.*, "+online+" AS status").Desc("id").Limit(pagination.PageSize, (pagination.PageNo-1)*pagination.PageSize).Find(&peerList)
+	}
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{
@@ -44,14 +61,14 @@ func (c *PeerController) GetPeers() mvc.Result {
 				"os":          p.Platform,
 				"device_name": p.Hostname,
 			},
-			"status":    status,
+			"status":    p.Status,
 			"user":      user.Username,
 			"user_name": p.LoginName,
 		})
 	}
 	return mvc.Response{
 		Object: iris.Map{
-			"total": pagination.TotalCount,
+			"total": total,
 			"data":  data,
 		},
 	}

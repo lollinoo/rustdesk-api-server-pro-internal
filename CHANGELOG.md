@@ -4,6 +4,15 @@ Written automatically after every merge on the main branch. Do not edit by hand.
 
 ---
 
+### Correct reporting and asynchronous request state (2026-11-27)
+*server v1.5.3-v5 · soybean-admin v2.0.3*
+
+**Bug Fixes & Stability**
+- **console**: Correct reporting and asynchronous request state
+- **books**: Preserve address book integrity and access
+
+---
+
 ### Enforce account and session security (2026-11-27)
 *server v1.5.3-v4 · soybean-admin v2.0.2*
 
