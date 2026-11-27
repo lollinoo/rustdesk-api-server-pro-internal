@@ -25,6 +25,11 @@ df_packages() {
   tr -d '\r' < "$DF_ROOT/.devflow/packages" | grep -vE '^[[:space:]]*(#|$)' || true
 }
 
+# Read declarations from the candidate commit, or from the staged index (empty ref).
+df_packages_at() {
+  git show "$1:.devflow/packages" 2>/dev/null | tr -d '\r' | sed -E '/^[[:space:]]*(#|$)/d'
+}
+
 # Turns a version template into an ERE with the groups (prefix)(X.Y.Z)(suffix).
 # {v} is the version, a leading ^ anchors to a line start, a whitespace run matches
 # any whitespace (newlines included), everything else is literal.
@@ -54,6 +59,10 @@ df_regex() {
 # df_version_in <content> <template>: prints the version, fails when the template does not match.
 df_version_in() {
   local re n
+  # A standalone VERSION declaration must occupy the whole file.
+  if [ "$2" = '^{v}' ]; then
+    [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+(-v[0-9]+)?$ ]] || return 1
+  fi
   re=$(df_regex "$2")
   [[ $1 =~ $re ]] || return 1
   n=${#BASH_REMATCH[@]}

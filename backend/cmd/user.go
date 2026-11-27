@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"rustdesk-api-server-pro/app/model"
+	"rustdesk-api-server-pro/app/service"
 	"rustdesk-api-server-pro/config"
 	"rustdesk-api-server-pro/db"
 	"rustdesk-api-server-pro/util"
@@ -18,11 +19,19 @@ var userCmd = &cobra.Command{
 var isAdmin bool
 
 var userAddCmd = &cobra.Command{
-	Use:   "add",
-	Short: "add user [ add username password][--admin]",
-	Run: func(cmd *cobra.Command, args []string) {
+	Use:          "add",
+	Short:        "add user [ add username password][--admin]",
+	Args:         cobra.ExactArgs(2),
+	SilenceUsage: true,
+	RunE: func(cmd *cobra.Command, args []string) error {
 		username := args[0]
-		password, _ := util.Password(args[1])
+		if username == "" || args[1] == "" {
+			return fmt.Errorf("username and password are required")
+		}
+		password, err := util.Password(args[1])
+		if err != nil {
+			return fmt.Errorf("hash password: %w", err)
+		}
 
 		user := &model.User{
 			Username:        username,
@@ -36,15 +45,14 @@ var userAddCmd = &cobra.Command{
 		cfg := config.GetServerConfig()
 		engine, err := db.NewEngine(cfg.Db)
 		if err != nil {
-			fmt.Println("Db Engine create error:", err)
-			return
+			return fmt.Errorf("open database: %w", err)
 		}
-		_, err = engine.Insert(user)
+		err = service.InsertAccount(engine, user)
 		if err != nil {
-			fmt.Println("Add error:", err)
-			return
+			return fmt.Errorf("create user: %w", err)
 		}
 		fmt.Println("Add success")
+		return nil
 	},
 }
 

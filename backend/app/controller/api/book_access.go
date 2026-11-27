@@ -23,7 +23,7 @@ func accessibleBooks(s *xorm.Session, userID, required int) *xorm.Session {
 
 func (c *basicController) book(guid string, required int) (model.AddressBook, mvc.Result) {
 	var ab model.AddressBook
-	found, err := accessibleBooks(c.Db.Context(c.Ctx.Request().Context()), c.GetUser().Id, required).
+	found, err := accessibleBooks(c.Db.Context(c.Ctx.Request().Context()), c.currentUser().Id, required).
 		And("address_book.guid = ?", guid).Select("address_book.*").Get(&ab)
 	if err != nil {
 		return ab, mvc.Response{Code: iris.StatusInternalServerError, Object: iris.Map{"error": "could not load address book"}}

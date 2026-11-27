@@ -25,7 +25,7 @@ func (c *AddressBookController) PostAbGet() mvc.Result {
 }
 
 func (c *AddressBookController) GetAb() mvc.Result {
-	user := c.GetUser()
+	user := c.currentUser()
 	tagList := make([]model.Tags, 0)
 	err := c.Db.Where("user_id = ?", user.Id).Find(&tagList)
 	if err != nil {
@@ -139,7 +139,7 @@ func (c *AddressBookController) PostAb() mvc.Result {
 		}
 	}
 
-	user := c.GetUser()
+	user := c.currentUser()
 	tags := make([]*model.Tags, 0)
 	for _, tag := range abData.Tags {
 		tags = append(tags, &model.Tags{
@@ -202,7 +202,7 @@ func (c *AddressBookController) PostAb() mvc.Result {
 }
 
 func (c *AddressBookController) PostAbPersonal() mvc.Result {
-	user := c.GetUser()
+	user := c.currentUser()
 	var ab model.AddressBook
 	err := c.writeForOwner(user.Id, func(s *xorm.Session) error {
 		found, err := s.Where("personal_owner = ?", user.Id).Get(&ab)
@@ -225,7 +225,7 @@ func (c *AddressBookController) PostAbPersonal() mvc.Result {
 }
 
 func (c *AddressBookController) PostAbSettings() mvc.Result {
-	user := c.GetUser()
+	user := c.currentUser()
 	var ab model.AddressBook
 	_, err := c.Db.Where("personal_owner = ?", user.Id).Get(&ab)
 	if err != nil {
@@ -242,7 +242,7 @@ func (c *AddressBookController) PostAbSharedProfiles() mvc.Result {
 	current := c.Ctx.URLParamIntDefault("current", 1)
 	pageSize := c.Ctx.URLParamIntDefault("pageSize", 10)
 
-	userID := c.GetUser().Id
+	userID := c.currentUser().Id
 	query := func() *xorm.Session {
 		return accessibleBooks(c.Db.Context(c.Ctx.Request().Context()), userID, readBook).And("address_book.shared = 1")
 	}

@@ -37,7 +37,7 @@ func books(t *testing.T) *bookFixture {
 	}
 	application := iris.New()
 	application.RegisterDependency(engine, cfg)
-	app.SetRoute(application)
+	app.SetRoute(application, cfg)
 	if err := application.Build(); err != nil {
 		t.Fatal(err)
 	}

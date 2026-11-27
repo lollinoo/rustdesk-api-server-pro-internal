@@ -4,7 +4,7 @@
 MAIN_BRANCH=master
 
 # One command that must pass before a push and before a PR is marked ready. Empty = no check.
-VERIFY_BACKEND="bash scripts/devflow/tests/rustdesk-version.sh && go vet -C backend ./... && go test -C backend ./..."
+VERIFY_BACKEND="bash scripts/devflow/tests/rustdesk-version.sh && bash scripts/devflow/tests/guards.sh && bash scripts/devflow/tests/release-retry.sh && go vet -C backend ./... && go test -C backend ./..."
 VERIFY_FRONTEND="pnpm --dir soybean-admin exec eslint src packages --quiet && pnpm --dir soybean-admin typecheck && pnpm --dir soybean-admin build"
 VERIFY_CMD="$VERIFY_BACKEND && $VERIFY_FRONTEND"
 
@@ -16,7 +16,7 @@ PUSH_VERIFY_CMD="go test -C backend ./..."
 # Paths whose changes bump no package and stay out of the release notes (bash globs, * also
 # matches /). Default: CI and the workflow tooling. A merge that only touches them is not released
 # when RELEASE_TAG is set; its commits join no changelog entry.
-BUMP_IGNORE='.github/* .woodpecker/* .githooks/* .devflow/* scripts/devflow/* .agents/* AGENTS.md CLAUDE.md'
+BUMP_IGNORE='*.md docs/* .github/* .woodpecker/* .githooks/* .devflow/* scripts/devflow/* .agents/* AGENTS.md CLAUDE.md'
 
 # Timezone of the release tags (YYYYMMDD-HHMM) and of the changelog dates.
 RELEASE_TZ=Europe/Rome

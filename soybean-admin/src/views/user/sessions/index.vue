@@ -32,10 +32,7 @@ const {
   columns: () => [
     {
       type: 'selection',
-      align: 'center',
-      disabled: row => {
-        return row.id === 1;
-      }
+      align: 'center'
     },
     {
       key: 'id',

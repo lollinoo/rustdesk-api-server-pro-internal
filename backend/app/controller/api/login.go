@@ -2,6 +2,7 @@ package api
 
 import (
 	"rustdesk-api-server-pro/app/form/api"
+	"rustdesk-api-server-pro/app/model"
 	"rustdesk-api-server-pro/app/service"
 	"rustdesk-api-server-pro/config"
 
@@ -33,7 +34,7 @@ func (c *LoginController) PostLogin() mvc.Result {
 
 	// {"type":"email_code","verificationCode":"666666","secret":""} // email
 	if loginForm.Type == "email_code" && loginForm.VerificationCode != "" && loginForm.TfaCode == "" { // email_code 开始验证
-		result := userService.LoginVerifyByEmailCode(loginForm)
+		result := userService.Finish(loginForm, false, model.LOGIN_EMAIL_CHECK)
 		return mvc.Response{
 			Object: result,
 		}
@@ -41,13 +42,16 @@ func (c *LoginController) PostLogin() mvc.Result {
 
 	// {"type":"email_code","verificationCode":"747332","tfaCode":"747332","secret":""} // 2fa
 	if loginForm.Type == "email_code" && loginForm.TfaCode != "" && loginForm.VerificationCode == loginForm.TfaCode { // tfa_code 开始验证
-		result := userService.LoginVerifyBy2FACode(loginForm)
+		result := userService.Finish(loginForm, false, model.LOGIN_TFA_CHECK)
 		return mvc.Response{
 			Object: result,
 		}
 	}
 
-	result := userService.Login(loginForm)
+	if loginForm.Type == "email_code" {
+		return mvc.Response{Object: iris.Map{"error": "Verification Code Error"}}
+	}
+	result := userService.Start(loginForm, false)
 	return mvc.Response{
 		Object: result,
 	}

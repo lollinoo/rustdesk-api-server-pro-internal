@@ -16,7 +16,7 @@ for arch in amd64 arm64; do
   mv "$stage/build" "$stage/root/app"
   cp docker/start.sh "$stage/root/app/"
   tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$stage/layer.tar" -C "$stage/root" .
-  ref=$(crane mutate alpine:3.22 --platform "linux/$arch" --append "$stage/layer.tar" \
+  ref=$(crane mutate alpine:3.24 --platform "linux/$arch" --append "$stage/layer.tar" \
     --workdir /app --cmd sh,/app/start.sh --exposed-ports 8080/tcp \
     --label "org.opencontainers.image.source=$CI_REPO_URL" \
     --label "org.opencontainers.image.revision=$build_sha" \

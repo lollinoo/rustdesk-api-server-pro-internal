@@ -4,17 +4,20 @@ import (
 	"rustdesk-api-server-pro/app/controller/admin"
 	"rustdesk-api-server-pro/app/controller/api"
 	"rustdesk-api-server-pro/app/middleware"
+	"rustdesk-api-server-pro/config"
 
 	"github.com/kataras/iris/v12"
 	"github.com/kataras/iris/v12/mvc"
 )
 
-func SetRoute(app *iris.Application) {
+func SetRoute(app *iris.Application, cfg *config.ServerConfig) {
 	apiParty := app.Party("/api")
 	apiMvc := mvc.New(apiParty)
-	apiMvc.Handle(new(api.SystemController))
+
 	apiMvc.Handle(new(api.LoginController))
-	apiMvc.Handle(new(api.AuditController))
+	reports := mvc.New(app.Party("/api", middleware.DeviceReports(cfg)))
+	reports.Handle(new(api.SystemController))
+	reports.Handle(new(api.AuditController))
 
 	apiWithAuthParty := app.Party("/api")
 	apiWithAuthParty.Use(middleware.ApiAuth(app))

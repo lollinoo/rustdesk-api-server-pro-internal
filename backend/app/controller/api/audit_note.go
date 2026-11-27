@@ -34,7 +34,7 @@ func (c *AuditNoteController) GetAuditConnActive() mvc.Result {
 		return emptyAuditGuid()
 	}
 
-	tokenID := c.GetAuthToken().Id
+	tokenID := c.currentAuthToken().Id
 	if audit.NoteTokenId == 0 {
 		// The requesting client proves knowledge of the session ID. Bind the
 		// note to this token so another login using the same device ID cannot edit it.
@@ -70,7 +70,7 @@ func (c *AuditNoteController) PutAudit() mvc.Result {
 	if err != nil {
 		return mvc.Response{Code: iris.StatusInternalServerError}
 	}
-	if !found || audit.NoteTokenId != c.GetAuthToken().Id {
+	if !found || audit.NoteTokenId != c.currentAuthToken().Id {
 		return mvc.Response{Code: iris.StatusNotFound}
 	}
 	if _, err := c.Db.ID(audit.Id).Cols("note").Update(&model.Audit{Note: *form.Note}); err != nil {
@@ -81,7 +81,7 @@ func (c *AuditNoteController) PutAudit() mvc.Result {
 
 func (c *AuditNoteController) isAuditPeer(audit model.Audit) bool {
 	var peer []string
-	auth := c.GetAuthToken()
+	auth := c.currentAuthToken()
 	return json.Unmarshal([]byte(audit.Peer), &peer) == nil && len(peer) > 0 &&
 		auth.RustdeskId != "" && peer[0] == auth.RustdeskId
 }

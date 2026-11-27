@@ -8,13 +8,19 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+type ReportIdentity struct {
+	UUID      string `yaml:"uuid"`
+	PublicKey string `yaml:"publicKey"`
+}
+
 type ServerConfig struct {
-	DebugMode  bool        `yaml:"debugMode"`
-	Db         *DbConfig   `yaml:"db"`
-	SignKey    string      `yaml:"signKey"`
-	HttpConfig *HttpConfig `yaml:"httpConfig"`
-	SmtpConfig *SmtpConfig `yaml:"smtpConfig"`
-	JobsConfig *JobsConfig `yaml:"jobsConfig"`
+	DeviceReports map[string]ReportIdentity `yaml:"deviceReports,omitempty"`
+	DebugMode     bool                      `yaml:"debugMode"`
+	Db            *DbConfig                 `yaml:"db"`
+	SignKey       string                    `yaml:"signKey"`
+	HttpConfig    *HttpConfig               `yaml:"httpConfig"`
+	SmtpConfig    *SmtpConfig               `yaml:"smtpConfig"`
+	JobsConfig    *JobsConfig               `yaml:"jobsConfig"`
 }
 
 type DbConfig struct {
@@ -62,8 +68,7 @@ func GetDefaultServerConfig() *ServerConfig {
 			TimeZone: "Asia/Shanghai",
 		},
 		HttpConfig: &HttpConfig{
-			Port:      ":8080",
-			StaticDir: "dist",
+			Port: ":8080",
 		},
 		SignKey: util.RandomString(32),
 		JobsConfig: &JobsConfig{

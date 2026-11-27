@@ -98,7 +98,7 @@ db:
   # dsn: "root:123@tcp(localhost:3306)/test?charset=utf8mb4"
 httpConfig:
   printRequestLog: true
-  staticdir: "/app/dist"
+  staticdir: ""
   port: ":12345" # api server port
 
 smtpConfig:

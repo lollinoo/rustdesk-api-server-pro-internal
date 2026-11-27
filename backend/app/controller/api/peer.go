@@ -21,7 +21,7 @@ func (c *PeerController) GetPeers() mvc.Result {
 		return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "invalid peer status"}}
 	}
 
-	user := c.GetUser()
+	user := c.currentUser()
 
 	// A peer is online when an associated device currently reports online.
 	const online = "EXISTS (SELECT 1 FROM device WHERE device.rustdesk_id = peer.rustdesk_id AND device.is_online = 1)"

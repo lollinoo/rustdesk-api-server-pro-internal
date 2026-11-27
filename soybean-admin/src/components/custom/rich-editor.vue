@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import '@wangeditor/editor/dist/css/style.css'; // 引入 css
+import '@wangeditor-next/editor/dist/css/style.css'; // 引入 css
 
 import { onBeforeUnmount, shallowRef } from 'vue';
-import { Editor, Toolbar } from '@wangeditor/editor-for-vue';
+import { Editor, Toolbar } from '@wangeditor-next/editor-for-vue';
 
 defineOptions({
   name: 'RichEditor'

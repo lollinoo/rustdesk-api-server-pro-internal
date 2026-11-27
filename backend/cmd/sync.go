@@ -19,6 +19,9 @@ var dbSyncCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("open database: %w", err)
 		}
+		if err := db.CheckUsernameCollisions(engine); err != nil {
+			return err
+		}
 		models := []interface{}{
 			new(model.User),
 			new(model.Peer),
