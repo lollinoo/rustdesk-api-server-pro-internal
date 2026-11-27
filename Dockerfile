@@ -4,7 +4,7 @@ COPY ./backend .
 RUN go build
 
 
-FROM node:20-alpine AS node
+FROM node:24.22.3-alpine AS node
 WORKDIR /frontend
 COPY ./soybean-admin .
 RUN rm -rf node_modules
