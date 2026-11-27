@@ -158,3 +158,25 @@ func TestBinaryExists(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestInaccessibleBinaryPath(t *testing.T) {
+	dir := t.TempDir()
+	blocked := filepath.Join(dir, "private")
+	if err := os.Mkdir(blocked, 0700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(blocked, "daemon")
+	if err := os.WriteFile(file, []byte("binary"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(blocked, 0000); err != nil {
+		t.Skip(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(blocked, 0700) })
+	if _, err := os.Lstat(file); !os.IsPermission(err) {
+		t.Skip("filesystem permits access to the restricted directory")
+	}
+	if ok, err := util.BinaryExists(file); ok || !os.IsPermission(err) {
+		t.Fatalf("restricted path returned %v, %v", ok, err)
+	}
+}
