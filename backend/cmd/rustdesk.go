@@ -2,13 +2,10 @@ package cmd
 
 import (
 	"fmt"
-	"os"
-	"path"
-	"runtime"
+
 	"rustdesk-api-server-pro/helper/github"
 	"rustdesk-api-server-pro/helper/rustdesk"
 	"rustdesk-api-server-pro/util"
-	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -19,78 +16,21 @@ var rustdeskServerCmd = &cobra.Command{
 }
 
 var rustdeskInstallCmd = &cobra.Command{
-	Use:   "install",
-	Short: "Download and run rustdesk-server",
-	Long:  "This command will be download rustdesk-server from https://github.com/rustdesk/rustdesk-server/releases and run it.",
-	Run: func(cmd *cobra.Command, args []string) {
-		hbbr, hbbs := rustdesk.GetRustdeskServerBin()
-		if util.FileExists(hbbr) && util.FileExists(hbbs) {
-			fmt.Println("The rustdesk-server has been initialized.")
-			os.Exit(0)
-		}
-
-		repo := "rustdesk/rustdesk-server"
-		release := &github.Release{}
-		rustdeskServerVersion := NormalizeRustdeskServerVersion(cmd.Flag("version").Value.String())
-		if rustdeskServerVersion == "latest" {
-			release = github.GetLatestRelease(repo)
-		} else {
-			release = github.GetReleaseByTag(repo, rustdeskServerVersion)
-		}
-		matchedAsset := github.Asset{}
-		arch := runtime.GOARCH
-		for _, asset := range release.Assets {
-			if runtime.GOOS == "windows" {
-				if strings.Contains(asset.Name, "windows") {
-					matchedAsset = asset
-					arch = "x86_64"
-					break
-				}
-			}
-			if runtime.GOOS == "linux" {
-				if arch == "arm64" {
-					if asset.Name == "rustdesk-server-linux-arm64v8.zip" {
-						matchedAsset = asset
-						arch = "arm64v8"
-						break
-					}
-				}
-				if arch == "amd64" {
-					if asset.Name == "rustdesk-server-linux-amd64.zip" {
-						matchedAsset = asset
-						arch = "amd64"
-						break
-					}
-				}
-			}
-		}
-		if matchedAsset.Name == "" {
-			fmt.Println("Your operating system is not supported, only support windows and linux ")
-			os.Exit(0)
-		}
-
-		// Unzip the rustdesk-server zip if it already exists locally, otherwise download it from github
-		if !util.FileExists(matchedAsset.Name) {
-			proxyServer := cmd.Flag("proxy").Value.String()
-			util.SetHttpProxy(proxyServer)
-			err := util.DownloadFile(matchedAsset.BrowserDownloadURL, matchedAsset.Name, true)
-			if err != nil {
-				fmt.Println("rustdesk-server download error: ", err, "tag:", rustdeskServerVersion, "url:", matchedAsset.BrowserDownloadURL)
-				os.Exit(0)
-			}
-		}
-
-		fmt.Println("unzipping", matchedAsset.Name)
-		err := util.Unzip(matchedAsset.Name, rustdesk.GetRustdeskServerBinDir())
+	Use:          "install",
+	Short:        "Download and run rustdesk-server",
+	Long:         "This command will be download rustdesk-server from https://github.com/rustdesk/rustdesk-server/releases and run it.",
+	SilenceUsage: true,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		client, err := util.ReleaseClient(cmd.Flag("proxy").Value.String())
 		if err != nil {
-			fmt.Println(matchedAsset.Name, "unzipped error: ", err)
-			os.Exit(0)
+			return err
 		}
-		src := path.Join(rustdesk.GetRustdeskServerBinDir(), arch)
-		util.MoveFiles(src, rustdesk.GetRustdeskServerBinDir())
-		os.Remove(matchedAsset.Name)
-		os.RemoveAll(src)
+		version := NormalizeRustdeskServerVersion(cmd.Flag("version").Value.String())
+		if err := rustdesk.Install(client, rustdesk.GetRustdeskServerBinDir(), version); err != nil {
+			return err
+		}
 		fmt.Println("The rustdesk-server has been initialized.")
+		return nil
 	},
 }
 
@@ -98,13 +38,12 @@ var rustdeskStartCmd = &cobra.Command{
 	Use:                   "start",
 	Short:                 "Start the rustdesk-server",
 	DisableFlagsInUseLine: true,
-	Run: func(cmd *cobra.Command, args []string) {
-		ret, err := rustdesk.StartServer()
-		if ret {
-			fmt.Println("rustdesk-server started")
-		} else {
-			fmt.Println("rustdesk-server failed to start:", err.Error())
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := rustdesk.StartServer(); err != nil {
+			return err
 		}
+		fmt.Println("rustdesk-server started")
+		return nil
 	},
 }
 
@@ -112,9 +51,12 @@ var rustdeskStopCmd = &cobra.Command{
 	Use:                   "stop",
 	Short:                 "Stop the rustdesk-server",
 	DisableFlagsInUseLine: true,
-	Run: func(cmd *cobra.Command, args []string) {
-		rustdesk.StopServer()
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := rustdesk.StopServer(); err != nil {
+			return err
+		}
 		fmt.Println("rustdesk-server stopped")
+		return nil
 	},
 }
 
@@ -122,16 +64,11 @@ var rustdeskRestartCmd = &cobra.Command{
 	Use:                   "restart",
 	Short:                 "Restart the rustdesk-server",
 	DisableFlagsInUseLine: true,
-	Run: func(cmd *cobra.Command, args []string) {
-		rustdesk.StopServer()
-		fmt.Println("rustdesk-server stopped")
-
-		_, err := rustdesk.StartServer()
-		if err != nil {
-			fmt.Println("rustdesk-server start failed:", err.Error())
-			return
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := rustdesk.StopServer(); err != nil {
+			return err
 		}
-		fmt.Println("rustdesk-server started")
+		return rustdesk.StartServer()
 	},
 }
 
@@ -139,12 +76,13 @@ var rustdeskStatusCmd = &cobra.Command{
 	Use:                   "status",
 	Short:                 "Show rustdesk-server status",
 	DisableFlagsInUseLine: true,
-	Run: func(cmd *cobra.Command, args []string) {
-		hbbrIsRunning, hbbsIsRunning := rustdesk.Status()
-
-		fmt.Println("ServerName\t", "IsRunning")
-		fmt.Println("hbbr\t\t", hbbrIsRunning)
-		fmt.Println("hbbs\t\t", hbbsIsRunning)
+	RunE: func(cmd *cobra.Command, args []string) error {
+		running, err := rustdesk.Status()
+		if err != nil {
+			return err
+		}
+		fmt.Printf("ServerName\tIsRunning\nhbbr\t%t\nhbbs\t%t\n", running[0], running[1])
+		return nil
 	},
 }
 
@@ -169,14 +107,20 @@ var rustdeskListCmd = &cobra.Command{
 	Use:                   "list",
 	Short:                 "List the releases rustdesk-server",
 	DisableFlagsInUseLine: true,
-	Run: func(cmd *cobra.Command, args []string) {
-		proxyServer := cmd.Flag("proxy").Value.String()
-		util.SetHttpProxy(proxyServer)
-		releases := github.GetReleases("rustdesk/rustdesk-server")
+	RunE: func(cmd *cobra.Command, args []string) error {
+		client, err := util.ReleaseClient(cmd.Flag("proxy").Value.String())
+		if err != nil {
+			return err
+		}
+		releases, err := github.GetReleases(client, "rustdesk/rustdesk-server")
+		if err != nil {
+			return err
+		}
 		fmt.Printf("%-20s%s\n", "Version", "Published")
-		for _, release := range *releases {
+		for _, release := range releases {
 			fmt.Printf("%-20s%s\n", release.TagName, release.PublishedAt)
 		}
+		return nil
 	},
 }
 

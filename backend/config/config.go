@@ -68,8 +68,7 @@ func GetDefaultServerConfig() *ServerConfig {
 			TimeZone: "Asia/Shanghai",
 		},
 		HttpConfig: &HttpConfig{
-			Port:      ":8080",
-			StaticDir: "dist",
+			Port: ":8080",
 		},
 		SignKey: util.RandomString(32),
 		JobsConfig: &JobsConfig{
