@@ -216,19 +216,24 @@ func (c *AddressBookPeerController) HandleAbPeerUpdate() mvc.Result {
 	if failure != nil {
 		return failure
 	}
-	var peer model.Peer
-	has, err := c.Db.Where("user_id = ? and ab_id = ? and rustdesk_id = ?", ab.UserId, ab.Id, rustdeskId).Get(&peer)
+	err := c.writeForOwner(ab.UserId, func(s *xorm.Session) error {
+		var peer model.Peer
+		found, err := s.Where("user_id=? AND ab_id=? AND rustdesk_id=?", ab.UserId, ab.Id, rustdeskId).Get(&peer)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return errors.New("peer not found")
+		}
+		if len(updates) == 0 {
+			return nil
+		}
+		updates["updated_at"] = time.Now()
+		_, err = s.Table(&model.Peer{}).ID(peer.Id).Update(updates)
+		return err
+	})
 	if err != nil {
 		return mvc.Response{Object: iris.Map{"error": err.Error()}}
-	}
-	if !has {
-		return mvc.Response{Object: iris.Map{"error": "peer not found"}}
-	}
-	if len(updates) > 0 {
-		updates["updated_at"] = time.Now()
-		if _, err := c.Db.Table(&model.Peer{}).ID(peer.Id).Update(updates); err != nil {
-			return mvc.Response{Object: iris.Map{"error": err.Error()}}
-		}
 	}
 
 	return mvc.Response{

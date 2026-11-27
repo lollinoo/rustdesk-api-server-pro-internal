@@ -281,3 +281,24 @@ func TestPersonalBookFirstUse(t *testing.T) {
 		}
 	}
 }
+
+func TestTagAssignmentsFollowDefinitions(t *testing.T) {
+	f := books(t)
+	ab := model.AddressBook{UserId: 1, Guid: "book"}
+	f.insert(&ab)
+	f.insert(&model.AddressBookTag{UserId: 1, AbId: ab.Id, Name: "work"})
+	for _, id := range []string{"a", "b"} {
+		f.success("POST", "/api/ab/peer/add/book", fmt.Sprintf(`{"id":%q,"tags":["work","keep"]}`, id), 1)
+	}
+	for _, tc := range []struct{ method, route, body, want string }{{"PUT", "tag/rename", `{"old":"work","new":"office"}`, "office"}, {"DELETE", "tag", `["office"]`, ""}} {
+		f.success(tc.method, "/api/ab/"+tc.route+"/book", tc.body, 1)
+		var list struct{ Data []struct{ Tags []string } }
+		decodeJSON(t, f.call("POST", "/api/ab/peers?ab=book", "", 1), &list)
+		for _, peer := range list.Data {
+			got := strings.Join(peer.Tags, ",")
+			if got != "keep" && tc.want == "" || tc.want != "" && got != tc.want+",keep" {
+				t.Errorf("tags %q after %s", got, tc.route)
+			}
+		}
+	}
+}

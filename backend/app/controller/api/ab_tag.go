@@ -1,8 +1,11 @@
 package api
 
 import (
+	"encoding/json"
+	"errors"
 	"rustdesk-api-server-pro/app/form/api"
 	"rustdesk-api-server-pro/app/model"
+	"xorm.io/xorm"
 
 	"github.com/kataras/iris/v12"
 	"github.com/kataras/iris/v12/mvc"
@@ -139,19 +142,13 @@ func (c *AddressBookTagController) HandleAbTagRename() mvc.Result {
 		return failure
 	}
 
-	_, err = c.Db.Where("user_id = ? and ab_id = ? and name = ?", ab.UserId, ab.Id, form.Old).Update(&model.AddressBookTag{
-		Name: form.New,
-	})
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
+	if form.Old == "" || form.New == "" {
+		return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "missing tag name"}}
 	}
-	return mvc.Response{
-		Text: "",
+	if form.Old == form.New {
+		return mvc.Response{}
 	}
+	return c.changeTagNames(ab, []string{form.Old}, form.New)
 }
 
 func (c *AddressBookTagController) HandleAbTagDelete() mvc.Result {
@@ -172,11 +169,88 @@ func (c *AddressBookTagController) HandleAbTagDelete() mvc.Result {
 		return failure
 	}
 
-	if len(names) > 0 {
-		if _, err := c.Db.Where("user_id = ? and ab_id = ?", ab.UserId, ab.Id).In("name", names).Delete(&model.AddressBookTag{}); err != nil {
-			return mvc.Response{Code: iris.StatusInternalServerError, Object: iris.Map{"error": "could not delete tags"}}
-		}
+	if len(names) == 0 {
+		return mvc.Response{}
 	}
+	return c.changeTagNames(ab, names, "")
+}
 
+// An empty replacement removes each named tag. Save the definitions and all
+// peer assignments together so readers never observe a partially applied edit.
+func (c *AddressBookTagController) changeTagNames(ab model.AddressBook, names []string, replacement string) mvc.Result {
+	err := c.writeForOwner(ab.UserId, func(s *xorm.Session) error {
+		query := func() *xorm.Session { return s.Where("user_id=? AND ab_id=?", ab.UserId, ab.Id) }
+		var defs []model.AddressBookTag
+		if err := query().In("name", names).Find(&defs); err != nil {
+			return err
+		}
+		if len(defs) == 0 {
+			return nil
+		}
+		old := map[string]bool{}
+		for _, def := range defs {
+			old[def.Name] = true
+		}
+		if replacement == "" {
+			if _, err := query().In("name", names).Delete(&model.AddressBookTag{}); err != nil {
+				return err
+			}
+		} else {
+			exists, err := query().And("name=? AND id<>?", replacement, defs[0].Id).Exist(&model.AddressBookTag{})
+			if err != nil {
+				return err
+			}
+			if exists {
+				return errors.New("tag name already exists")
+			}
+			if _, err := query().In("name", names).Cols("name").Update(&model.AddressBookTag{Name: replacement}); err != nil {
+				return err
+			}
+		}
+		var peers []model.Peer
+		if err := query().Cols("id", "tags").Find(&peers); err != nil {
+			return err
+		}
+		for _, peer := range peers {
+			if peer.Tags == "" {
+				continue
+			}
+			var tags []string
+			if err := json.Unmarshal([]byte(peer.Tags), &tags); err != nil {
+				return err
+			}
+			result := make([]string, 0, len(tags))
+			changed, hasReplacement := false, false
+			for _, tag := range tags {
+				if old[tag] {
+					changed = true
+					tag = replacement
+					if tag == "" {
+						continue
+					}
+				}
+				if tag == replacement && replacement != "" {
+					if hasReplacement {
+						continue
+					}
+					hasReplacement = true
+				}
+				result = append(result, tag)
+			}
+			if changed {
+				raw, err := json.Marshal(result)
+				if err != nil {
+					return err
+				}
+				if _, err := s.ID(peer.Id).Cols("tags").Update(&model.Peer{Tags: string(raw)}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return mvc.Response{Object: iris.Map{"error": err.Error()}}
+	}
 	return mvc.Response{}
 }
