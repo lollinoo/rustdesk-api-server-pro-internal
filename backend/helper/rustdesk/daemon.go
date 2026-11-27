@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 )
 
 type identity struct {
@@ -34,14 +35,31 @@ func launchDaemon(exe, dir string) (*daemonHandle, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	handle, err := openDaemon(cmd.Process.Pid)
-	if err != nil {
-		killErr := cmd.Process.Kill()
-		_ = cmd.Wait()
-		return nil, errors.Join(err, killErr)
+	// Linux may briefly expose the parent's executable in /proc immediately
+	// after Start. Keep our child unreaped until its executable is visible,
+	// which also prevents its PID from being reused during registration.
+	deadline := time.Now().Add(time.Second)
+	for {
+		h, err := openDaemon(cmd.Process.Pid)
+		if err == nil {
+			if sameExecutable(h.exe, exe) {
+				go cmd.Wait()
+				return h, nil
+			}
+			err = fmt.Errorf("expected %s, observed %s", exe, h.exe)
+			h.close()
+		} else if !errors.Is(err, os.ErrNotExist) {
+			killErr := cmd.Process.Kill()
+			_ = cmd.Wait()
+			return nil, errors.Join(err, killErr)
+		}
+		if time.Now().After(deadline) {
+			killErr := cmd.Process.Kill()
+			_ = cmd.Wait()
+			return nil, errors.Join(fmt.Errorf("waiting for daemon image: %w", err), killErr)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
-	go cmd.Wait()
-	return handle, nil
 }
 
 func saveDaemons(dir string, records []*identity) error {
@@ -162,7 +180,7 @@ func (m daemonManager) run(action string) (running [2]bool, err error) {
 			handles[i] = h
 			created = append(created, h)
 			if !sameExecutable(h.exe, exe) {
-				return running, rollback(fmt.Errorf("unexpected executable for %s", exe))
+				return running, rollback(fmt.Errorf("started %s but the process is running %s", exe, h.exe))
 			}
 			records[i] = &h.identity
 		}
