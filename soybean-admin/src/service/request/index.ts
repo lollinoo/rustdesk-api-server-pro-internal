@@ -1,7 +1,7 @@
 import { BACKEND_ERROR_CODE, createFlatRequest } from '@sa/axios';
 import { useAuthStore } from '@/store/modules/auth';
 import { $t } from '@/locales';
-import { localStg } from '@/utils/storage';
+import { getToken } from '@/store/modules/auth/shared';
 import { getServiceBaseURL } from '@/utils/service';
 import { showErrorMsg } from './shared';
 import type { RequestInstanceState } from './type';
@@ -19,7 +19,7 @@ export const request = createFlatRequest<App.Service.Response, RequestInstanceSt
       const { headers } = config;
 
       // set token
-      const token = localStg.get('token');
+      const token = getToken();
       const Authorization = token ? `${token}` : null;
       Object.assign(headers, { Authorization });
 
@@ -83,7 +83,12 @@ export const request = createFlatRequest<App.Service.Response, RequestInstanceSt
       return { data: response.data.data, message: response.data.message };
     },
     onError(error) {
-      // when the request is fail, you can show error message
+      const rejected = error.response?.status;
+      const sentToken = error.config?.headers.Authorization;
+      if ((rejected === 401 || rejected === 406) && sentToken && sentToken === getToken()) {
+        useAuthStore().resetStore();
+        return;
+      }
 
       let message = error.message;
       let backendErrorCode = '';

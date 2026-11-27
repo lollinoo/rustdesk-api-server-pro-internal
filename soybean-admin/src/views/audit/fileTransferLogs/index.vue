@@ -42,6 +42,12 @@ const {
   },
   columns: () => [
     {
+      key: 'report_verified',
+      title: $t('dataMap.audit.source'),
+      align: 'center',
+      render: row => (row.report_verified ? $t('dataMap.audit.verified') : $t('dataMap.audit.unverified'))
+    },
+    {
       key: 'id',
       title: 'ID',
       align: 'center'

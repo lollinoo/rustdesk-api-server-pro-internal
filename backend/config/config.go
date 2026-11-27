@@ -10,13 +10,19 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+type ReportIdentity struct {
+	UUID      string `yaml:"uuid"`
+	PublicKey string `yaml:"publicKey"`
+}
+
 type ServerConfig struct {
-	DebugMode  bool        `yaml:"debugMode"`
-	Db         *DbConfig   `yaml:"db"`
-	SignKey    string      `yaml:"signKey"`
-	HttpConfig *HttpConfig `yaml:"httpConfig"`
-	SmtpConfig *SmtpConfig `yaml:"smtpConfig"`
-	JobsConfig *JobsConfig `yaml:"jobsConfig"`
+	DeviceReports map[string]ReportIdentity `yaml:"deviceReports,omitempty"`
+	DebugMode     bool                      `yaml:"debugMode"`
+	Db            *DbConfig                 `yaml:"db"`
+	SignKey       string                    `yaml:"signKey"`
+	HttpConfig    *HttpConfig               `yaml:"httpConfig"`
+	SmtpConfig    *SmtpConfig               `yaml:"smtpConfig"`
+	JobsConfig    *JobsConfig               `yaml:"jobsConfig"`
 }
 
 type DbConfig struct {
@@ -59,8 +65,7 @@ func GetDefaultServerConfig() *ServerConfig {
 			TimeZone: "Asia/Shanghai",
 		},
 		HttpConfig: &HttpConfig{
-			Port:      ":8080",
-			StaticDir: "dist",
+			Port: ":8080",
 		},
 		SignKey: util.RandomString(32),
 		JobsConfig: &JobsConfig{
@@ -110,11 +115,18 @@ func loadConfig(name string) (*ServerConfig, error) {
 		return nil, err
 	}
 	cfg.SignKey = ""
-	if err := yaml.Unmarshal(data, cfg); err != nil {
+	var document yaml.Node
+	if err := yaml.Unmarshal(data, &document); err != nil {
 		return nil, fmt.Errorf("decode %s: %w", name, err)
 	}
-	if cfg.Db == nil || cfg.Db.Driver == "" || cfg.Db.Dsn == "" || cfg.HttpConfig == nil || cfg.HttpConfig.Port == "" || cfg.SignKey == "" || cfg.JobsConfig == nil || cfg.JobsConfig.DeviceCheckJob == nil {
-		return nil, fmt.Errorf("%s requires a signing key, database, HTTP listener and presence job", name)
+	if len(document.Content) != 1 || document.Content[0].Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("%s must contain a configuration mapping", name)
+	}
+	if err := document.Decode(cfg); err != nil {
+		return nil, fmt.Errorf("decode %s: %w", name, err)
+	}
+	if cfg.Db == nil || cfg.Db.Driver == "" || cfg.Db.Dsn == "" || cfg.HttpConfig == nil || cfg.HttpConfig.Port == "" || cfg.JobsConfig == nil || cfg.JobsConfig.DeviceCheckJob == nil {
+		return nil, fmt.Errorf("%s requires a database, HTTP listener and presence job", name)
 	}
 	return cfg, nil
 }

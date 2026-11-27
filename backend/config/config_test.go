@@ -70,3 +70,19 @@ func TestInvalidConfigIsPreserved(t *testing.T) {
 		t.Fatal("read failure ignored")
 	}
 }
+
+func TestExistingConfigWithOptionalSigningKey(t *testing.T) {
+	name := filepath.Join(t.TempDir(), "server.yaml")
+	const data = "httpConfig:\n  port: ':8888'\n"
+	if err := os.WriteFile(name, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := loadConfig(name)
+	if err != nil || cfg.HttpConfig.Port != ":8888" {
+		t.Fatalf("could not load existing configuration: %v", err)
+	}
+	saved, err := os.ReadFile(name)
+	if err != nil || string(saved) != data {
+		t.Fatalf("existing configuration changed: %v", err)
+	}
+}

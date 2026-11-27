@@ -266,6 +266,7 @@ const local: App.I18n.Schema = {
       password: '密码',
       name: '昵称',
       email: '邮箱',
+      note: '备注',
       licensed_devices: '授权设备数量',
       login_verify: '登录验证',
       status: '状态',
@@ -299,6 +300,9 @@ const local: App.I18n.Schema = {
     audit: {
       username: '用户名',
       type: '类型',
+      source: '报告来源',
+      verified: '已验证',
+      unverified: '旧版（未验证）',
       conn_id: '连接ID',
       rustdesk_id: 'RustdeskID',
       ip: 'IP',

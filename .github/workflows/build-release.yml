@@ -54,7 +54,7 @@ jobs:
       - name: setup node
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version-file: soybean-admin/.nvmrc
 
       - name: install pnpm and dependencies
         run: |

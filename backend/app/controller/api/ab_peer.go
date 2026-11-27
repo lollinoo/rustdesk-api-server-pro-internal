@@ -27,7 +27,7 @@ func (c *AddressBookPeerController) PostAbPeers() mvc.Result {
 	pageSize := c.Ctx.URLParamIntDefault("pageSize", 10)
 	abGuid := c.Ctx.URLParamDefault("ab", "")
 
-	user := c.GetUser()
+	user := c.currentUser()
 
 	var ab model.AddressBook
 	found, err := c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
@@ -106,7 +106,7 @@ func (c *AddressBookPeerController) HandleAbPeerAdd() mvc.Result {
 		}
 	}
 
-	user := c.GetUser()
+	user := c.currentUser()
 	var ab model.AddressBook
 	found, err := c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
 	if err != nil {
@@ -217,7 +217,7 @@ func (c *AddressBookPeerController) HandleAbPeerUpdate() mvc.Result {
 		updates["tags"] = string(encodedTags)
 	}
 
-	user := c.GetUser()
+	user := c.currentUser()
 	var ab model.AddressBook
 	found, err := c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
 	if err != nil {
@@ -264,7 +264,7 @@ func (c *AddressBookPeerController) HandleAbPeerDelete() mvc.Result {
 		}
 	}
 
-	user := c.GetUser()
+	user := c.currentUser()
 	var ab model.AddressBook
 	found, err := c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
 	if err != nil {

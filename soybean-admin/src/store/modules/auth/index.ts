@@ -4,12 +4,11 @@ import { defineStore } from 'pinia';
 import { useLoading } from '@sa/hooks';
 import { SetupStoreId } from '@/enum';
 import { useRouterPush } from '@/hooks/common/router';
-import { fetchGetUserInfo, fetchLogin } from '@/service/api';
-import { localStg } from '@/utils/storage';
+import { fetchGetUserInfo, fetchLogin, fetchLogout } from '@/service/api';
 import { $t } from '@/locales';
 import { useRouteStore } from '../route';
 import { useTabStore } from '../tab';
-import { clearAuthStorage, getToken } from './shared';
+import { clearAuthStorage, getToken, storeToken } from './shared';
 
 export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
   const route = useRoute();
@@ -44,6 +43,7 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
     clearAuthStorage();
 
     authStore.$reset();
+    token.value = '';
 
     if (!route.meta.constant) {
       await toLogin();
@@ -53,58 +53,39 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
     routeStore.resetStore();
   }
 
-  /**
-   * Login
-   *
-   * @param userName User name
-   * @param password Password
-   * @param [redirect=true] Whether to redirect after login. Default is `true`
-   */
-  async function login(model: Api.Form.LoginForm, redirect = true) {
-    startLoading();
-
-    const { data: loginToken, error } = await fetchLogin(model);
-
-    if (!error) {
-      const pass = await loginByToken(loginToken);
-
-      if (pass) {
-        await routeStore.initAuthRoute();
-
-        if (redirect) {
-          await redirectFromLogin();
-        }
-
-        if (routeStore.isInitAuthRoute) {
-          window.$notification?.success({
-            title: $t('page.login.common.loginSuccess'),
-            content: $t('page.login.common.welcomeBack', { userName: userInfo.userName }),
-            duration: 4500
-          });
-        }
-      }
-    } else {
-      resetStore();
+  async function logout() {
+    const previous = getToken();
+    try {
+      await fetchLogout();
+    } finally {
+      if (previous === getToken()) await resetStore();
     }
-
-    endLoading();
-    return error;
   }
 
-  async function loginByToken(loginToken: Api.Auth.LoginToken) {
-    // 1. stored in the localStorage, the later requests need it in headers
-    localStg.set('token', loginToken.token);
+  async function login(credentials: Api.Form.LoginForm | Api.Auth.FactorAnswer, remember: boolean) {
+    startLoading();
+    try {
+      const { data, error } = await fetchLogin(credentials);
+      if (error || !data) return { failed: true };
+      if ('secret' in data) return { challenge: data };
 
-    // 2. get user info
-    const pass = await getUserInfo();
+      storeToken(data.token, remember);
+      token.value = data.token;
+      if (!(await getUserInfo())) return { failed: true };
 
-    if (pass) {
-      token.value = loginToken.token;
-
-      return true;
+      await routeStore.initAuthRoute();
+      await redirectFromLogin();
+      if (routeStore.isInitAuthRoute) {
+        window.$notification?.success({
+          title: $t('page.login.common.loginSuccess'),
+          content: $t('page.login.common.welcomeBack', { userName: userInfo.userName }),
+          duration: 4500
+        });
+      }
+      return { failed: false };
+    } finally {
+      endLoading();
     }
-
-    return false;
   }
 
   async function getUserInfo() {
@@ -124,11 +105,7 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
     const hasToken = getToken();
 
     if (hasToken) {
-      const pass = await getUserInfo();
-
-      if (!pass) {
-        resetStore();
-      }
+      await getUserInfo();
     }
   }
 
@@ -139,6 +116,7 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
     isLogin,
     loginLoading,
     resetStore,
+    logout,
     login,
     initUserInfo
   };

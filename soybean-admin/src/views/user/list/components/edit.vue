@@ -38,22 +38,7 @@ const title = computed(() => {
   return titles[props.operateType];
 });
 
-type Model = Pick<
-  Api.UserManagement.User,
-  | 'id'
-  | 'username'
-  | 'password'
-  | 'name'
-  | 'email'
-  | 'licensed_devices'
-  | 'login_verify'
-  | 'tfa_secret'
-  | 'note'
-  | 'is_admin'
-  | 'admin_status'
-  | 'status'
-  | 'tfa_code'
->;
+type Model = Api.UserManagement.UserForm;
 
 const model: Model = reactive(createDefaultModel());
 
@@ -117,11 +102,12 @@ const rules: Record<RuleKey, App.Global.FormRule> = {
 };
 
 function handleInitModel() {
+  clearEnrollment();
+  rules.password.required = props.operateType === 'add';
   Object.assign(model, createDefaultModel());
 
   if (props.operateType === 'edit' && props.rowData) {
     Object.assign(model, props.rowData);
-    rules.password.required = false;
   }
 }
 
@@ -142,31 +128,43 @@ async function handleSubmit() {
   }
 }
 
-const tfaUrl = ref<string>();
+const tfaUrl = ref('');
+let enrollmentRequest = 0;
 
-async function handleLoginVerifyChanged(value: string) {
-  if (value === 'tfa_check') {
-    if (model.username === '') {
-      window.$message?.error($t('page.user.list.inputUsername'));
-      return;
-    }
-    const key = await getTOTP(model);
-    tfaUrl.value = key.data.url;
-    model.tfa_secret = key.data.key;
-    rules.tfa_secret.required = true;
-    rules.tfa_code.required = true;
-  } else {
-    rules.tfa_secret.required = false;
-    rules.tfa_code.required = false;
-  }
+function clearEnrollment() {
+  enrollmentRequest += 1;
+  tfaUrl.value = '';
+  model.tfa_secret = '';
+  model.tfa_code = '';
+  rules.tfa_secret.required = false;
+  rules.tfa_code.required = false;
 }
 
-watch(visible, () => {
-  if (visible.value) {
-    handleInitModel();
-    restoreValidation();
+async function handleLoginVerifyChanged(value: string) {
+  clearEnrollment();
+  if (value !== 'tfa_check') return;
+  if (!model.username) {
+    window.$message?.error($t('page.user.list.inputUsername'));
+    return;
   }
-});
+  const generation = enrollmentRequest;
+  const { data } = await getTOTP(model.username);
+  if (!data || generation !== enrollmentRequest || !visible.value) return;
+  tfaUrl.value = data.url;
+  model.tfa_secret = data.key;
+  rules.tfa_secret.required = true;
+  rules.tfa_code.required = true;
+}
+
+watch(() => model.username, clearEnrollment, { flush: 'sync' });
+watch(
+  [visible, () => props.rowData?.id, () => props.operateType],
+  () => {
+    handleInitModel();
+    if (visible.value) restoreValidation();
+  },
+  { flush: 'sync' }
+);
 </script>
 
 <template>
@@ -174,16 +172,29 @@ watch(visible, () => {
     <NDrawerContent :title="title" :native-scrollbar="false" closable>
       <NForm ref="formRef" :model="model" :rules="rules">
         <NFormItem :label="$t('dataMap.user.username')" path="username">
-          <NInput v-model:value="model.username" :placeholder="$t('page.user.list.inputUsername')" />
+          <NInput
+            v-model:value="model.username"
+            :disabled="operateType === 'edit'"
+            :placeholder="$t('page.user.list.inputUsername')"
+          />
         </NFormItem>
         <NFormItem :label="$t('dataMap.user.password')" path="password">
-          <NInput v-model:value="model.password" :placeholder="$t('page.user.list.inputPassword')" />
+          <NInput
+            v-model:value="model.password"
+            type="password"
+            :input-props="{ autocomplete: 'new-password' }"
+            show-password-on="click"
+            :placeholder="$t('page.user.list.inputPassword')"
+          />
         </NFormItem>
         <NFormItem :label="$t('dataMap.user.name')" path="name">
           <NInput v-model:value="model.name" :placeholder="$t('page.user.list.inputNickname')" />
         </NFormItem>
         <NFormItem :label="$t('dataMap.user.email')" path="email">
           <NInput v-model:value="model.email" />
+        </NFormItem>
+        <NFormItem :label="$t('dataMap.user.note')" path="note">
+          <NInput v-model:value="model.note" />
         </NFormItem>
         <NFormItem :label="$t('dataMap.user.licensed_devices')" path="licensed_devices">
           <NInputNumber v-model:value="model.licensed_devices" />
@@ -211,16 +222,16 @@ watch(visible, () => {
           path="tfa_secret"
         >
           <NSpace vertical>
-            <NButton v-if="model.tfa_secret !== ''" @click="() => handleLoginVerifyChanged('tfa_check')">
-              重新绑定
+            <NButton @click="() => handleLoginVerifyChanged('tfa_check')">
+              {{ $t('page.user.list.tfa_secret_bind') }}
             </NButton>
-            <NQrCode :value="tfaUrl" :size="220" />
+            <NQrCode v-if="tfaUrl" :value="tfaUrl" :size="220" />
           </NSpace>
         </NFormItem>
-        <NFormItem v-if="model.login_verify === 'tfa_check'" :label="$t('dataMap.user.tfa_secret')" path="tfa_secret">
+        <NFormItem v-if="model.tfa_secret" :label="$t('dataMap.user.tfa_secret')" path="tfa_secret">
           <NInput v-model:value="model.tfa_secret" type="textarea" readonly="true" />
         </NFormItem>
-        <NFormItem v-if="model.login_verify === 'tfa_check'" :label="$t('dataMap.user.tfa_code')" path="tfa_code">
+        <NFormItem v-if="model.tfa_secret" :label="$t('dataMap.user.tfa_code')" path="tfa_code">
           <NInput v-model:value="model.tfa_code" />
         </NFormItem>
         <NFormItem v-if="!(operateType === 'edit' && model.is_admin)" :label="$t('dataMap.user.status')" path="status">

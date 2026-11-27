@@ -18,7 +18,7 @@ func (c *UserController) BeforeActivation(b mvc.BeforeActivation) {
 }
 
 func (c *UserController) HandleCurrentUser() mvc.Result {
-	user := c.GetUser()
+	user := c.currentUser()
 	return mvc.Response{
 		Object: iris.Map{
 			"name":         user.Username,
@@ -32,7 +32,7 @@ func (c *UserController) HandleCurrentUser() mvc.Result {
 }
 
 func (c *UserController) GetUsers() mvc.Result {
-	user := c.GetUser()
+	user := c.currentUser()
 	if !user.IsAdmin && !c.Ctx.Request().URL.Query().Has("accessible") {
 		return mvc.Response{
 			Object: iris.Map{
@@ -82,7 +82,7 @@ func (c *UserController) GetUsers() mvc.Result {
 }
 
 func (c *UserController) PostLogout() mvc.Result {
-	_, err := c.Db.ID(c.GetAuthToken().Id).Cols("status").Update(&model.AuthToken{Status: 0})
+	_, err := c.Db.ID(c.currentAuthToken().Id).Cols("status").Update(&model.AuthToken{Status: 0})
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{
