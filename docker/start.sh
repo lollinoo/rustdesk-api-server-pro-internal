@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+umask 077
 
 if [ ! -e /usr/local/bin/rustdesk-api-server-pro ]; then
     ln -s /app/rustdesk-api-server-pro /usr/local/bin/rustdesk-api-server-pro

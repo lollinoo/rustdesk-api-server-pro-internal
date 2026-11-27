@@ -8,6 +8,7 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 	_ "modernc.org/sqlite"
 	"xorm.io/xorm"
+	"xorm.io/xorm/log"
 )
 
 var (
@@ -16,10 +17,6 @@ var (
 )
 
 func NewEngine(cfg *config.DbConfig) (*xorm.Engine, error) {
-	if DbEngine != nil {
-		return DbEngine, nil
-	}
-
 	engineMu.Lock()
 	defer engineMu.Unlock()
 
@@ -35,9 +32,16 @@ func NewEngine(cfg *config.DbConfig) (*xorm.Engine, error) {
 		engine.TZLocation = location
 		engine.DatabaseTZ = location
 	}
+	engine.SetLogger(timingLogger{engine.Logger()})
 	engine.ShowSQL(cfg.ShowSql)
 	engine.SetMaxIdleConns(25)
 	engine.SetMaxOpenConns(25)
 	DbEngine = engine
 	return engine, nil
 }
+
+// Raw SQL and bound arguments can both contain credentials.
+type timingLogger struct{ log.ContextLogger }
+
+func (l timingLogger) BeforeSQL(log.LogContext)    {}
+func (l timingLogger) AfterSQL(ctx log.LogContext) { l.Infof("[SQL] duration=%s", ctx.ExecuteTime) }

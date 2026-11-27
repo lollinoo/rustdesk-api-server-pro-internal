@@ -33,12 +33,17 @@ type UserService struct {
 	deliver func(model.User, string, string) error
 }
 
-func NewUserService(_ *config.ServerConfig, engine *xorm.Engine) *UserService {
-	return &UserService{db: engine, now: time.Now, deliver: sendLoginCode}
+func NewUserService(cfg *config.ServerConfig, engine *xorm.Engine) *UserService {
+	return &UserService{db: engine, now: time.Now, deliver: func(user model.User, id, code string) error {
+		return sendLoginCode(cfg.SmtpConfig, engine, user, id, code)
+	}}
 }
 
-func sendLoginCode(user model.User, id, code string) error {
-	mail := NewMailService()
+func sendLoginCode(cfg *config.SmtpConfig, engine *xorm.Engine, user model.User, id, code string) error {
+	mail, err := NewMailService(cfg, engine)
+	if err != nil {
+		return err
+	}
 	tpl, err := mail.GetMailTemplateByType(model.MAIL_TPL_TYPE_LOGIN_VERIFY)
 	if err != nil {
 		return err

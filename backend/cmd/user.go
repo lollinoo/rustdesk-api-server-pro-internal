@@ -42,7 +42,10 @@ var userAddCmd = &cobra.Command{
 			IsAdmin:         isAdmin,
 			Status:          1,
 		}
-		cfg := config.GetServerConfig()
+		cfg, err := config.GetServerConfig()
+		if err != nil {
+			return err
+		}
 		engine, err := db.NewEngine(cfg.Db)
 		if err != nil {
 			return fmt.Errorf("open database: %w", err)

@@ -14,7 +14,10 @@ var dbSyncCmd = &cobra.Command{
 	Short:        "The api-server database synchronization",
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		cfg := config.GetServerConfig()
+		cfg, err := config.GetServerConfig()
+		if err != nil {
+			return err
+		}
 		engine, err := db.NewEngine(cfg.Db)
 		if err != nil {
 			return fmt.Errorf("open database: %w", err)
@@ -45,6 +48,12 @@ var dbSyncCmd = &cobra.Command{
 		err = engine.Sync(models...)
 		if err != nil {
 			return fmt.Errorf("synchronize database schema: %w", err)
+		}
+		// Older rows lack a send-time classification. A template may have been
+		// renamed, reclassified or deleted since the message was delivered.
+		_, err = engine.Where("contents <> '' AND retain_body = ?", false).Cols("contents").Update(&model.MailLogs{})
+		if err != nil {
+			return fmt.Errorf("redact historical verification mail: %w", err)
 		}
 		if err := db.MigratePersonalBooks(engine); err != nil {
 			return fmt.Errorf("reconcile personal books: %w", err)

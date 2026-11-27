@@ -93,11 +93,16 @@ func (c *MaiLogsController) HandleInfo() mvc.Result {
 	}
 
 	var log model.MailLogs
-	_, err := c.Db.Where("uuid = ?", uuid).Get(&log)
+	// Render saved bodies only for ordinary messages. This also protects
+	// installations that have not yet run the historical redaction during sync.
+	found, err := c.Db.Where("uuid = ? AND retain_body = ?", uuid, true).Get(&log)
 	if err != nil {
 		return c.Error(nil, err.Error())
 	}
 
+	if !found {
+		return c.Success(iris.Map{"content": ""}, "ok")
+	}
 	return c.Success(iris.Map{
 		"content": log.Contents,
 	}, "ok")

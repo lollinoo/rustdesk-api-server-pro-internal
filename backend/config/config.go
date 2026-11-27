@@ -1,8 +1,10 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"os"
-	"path"
+	"path/filepath"
 	"rustdesk-api-server-pro/util"
 
 	"gopkg.in/yaml.v3"
@@ -53,18 +55,13 @@ type JobsConfig struct {
 	DeviceCheckJob *DeviceCheckJob `yaml:"deviceCheckJob"`
 }
 
-var (
-	wd, _    = os.Getwd()
-	yamlFile = path.Join(wd, "server.yaml")
-)
-
 func GetDefaultServerConfig() *ServerConfig {
 	return &ServerConfig{
 		DebugMode: false,
 		Db: &DbConfig{
 			Driver:   "sqlite",
 			Dsn:      "./server.db",
-			ShowSql:  true,
+			ShowSql:  false,
 			TimeZone: "Asia/Shanghai",
 		},
 		HttpConfig: &HttpConfig{
@@ -79,23 +76,57 @@ func GetDefaultServerConfig() *ServerConfig {
 	}
 }
 
-func GetServerConfig() *ServerConfig {
-	cfg := GetDefaultServerConfig()
-	bytes, err := os.ReadFile(yamlFile)
-	if err != nil {
-		WriteServerConfig(cfg)
-		return cfg
-	}
-
-	err = yaml.Unmarshal(bytes, cfg)
-	if err != nil {
-		WriteServerConfig(cfg)
-		return cfg
-	}
-	return cfg
+func GetServerConfig() (*ServerConfig, error) {
+	return loadConfig("server.yaml")
 }
 
-func WriteServerConfig(cfg *ServerConfig) {
-	bytes, _ := yaml.Marshal(cfg)
-	_ = os.WriteFile(yamlFile, bytes, 0755)
+func loadConfig(name string) (*ServerConfig, error) {
+	cfg := GetDefaultServerConfig()
+	data, err := os.ReadFile(name)
+	if errors.Is(err, os.ErrNotExist) {
+		// Publish a complete private file atomically, including during concurrent startup.
+		file, err := os.CreateTemp(filepath.Dir(name), ".server-*.yaml")
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(file.Name())
+		data, err = yaml.Marshal(cfg)
+		if err == nil {
+			_, err = file.Write(data)
+		}
+		closeErr := file.Close()
+		if err != nil {
+			return nil, err
+		}
+		if closeErr != nil {
+			return nil, closeErr
+		}
+		if err = os.Link(file.Name(), name); err == nil {
+			return cfg, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return nil, err
+		}
+		data, err = os.ReadFile(name)
+		if err != nil {
+			return nil, err
+		}
+	} else if err != nil {
+		return nil, err
+	}
+	cfg.SignKey = ""
+	var document yaml.Node
+	if err := yaml.Unmarshal(data, &document); err != nil {
+		return nil, fmt.Errorf("decode %s: %w", name, err)
+	}
+	if len(document.Content) != 1 || document.Content[0].Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("%s must contain a configuration mapping", name)
+	}
+	if err := document.Decode(cfg); err != nil {
+		return nil, fmt.Errorf("decode %s: %w", name, err)
+	}
+	if cfg.Db == nil || cfg.Db.Driver == "" || cfg.Db.Dsn == "" || cfg.HttpConfig == nil || cfg.HttpConfig.Port == "" || cfg.JobsConfig == nil || cfg.JobsConfig.DeviceCheckJob == nil {
+		return nil, fmt.Errorf("%s requires a database, HTTP listener and presence job", name)
+	}
+	return cfg, nil
 }

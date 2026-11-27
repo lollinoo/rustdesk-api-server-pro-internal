@@ -4,6 +4,14 @@ Written automatically after every merge on the main branch. Do not edit by hand.
 
 ---
 
+### Secure configuration mail and diagnostics (2026-11-27)
+*server v1.5.3-v6*
+
+**Bug Fixes & Stability**
+- **runtime**: Secure configuration mail and diagnostics
+
+---
+
 ### Correct reporting and asynchronous request state (2026-11-27)
 *server v1.5.3-v5 · soybean-admin v2.0.3*
 
