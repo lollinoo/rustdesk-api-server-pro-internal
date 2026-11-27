@@ -233,6 +233,7 @@ const local: App.I18n.Schema = {
         selectType: 'Please select type'
       },
       mailLog: {
+        loadFailed: 'Could not load the message body.',
         info: 'Info'
       }
     }

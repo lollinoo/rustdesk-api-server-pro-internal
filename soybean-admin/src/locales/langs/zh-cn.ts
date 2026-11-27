@@ -233,6 +233,7 @@ const local: App.I18n.Schema = {
         selectType: '请选择类型'
       },
       mailLog: {
+        loadFailed: '无法加载邮件正文。',
         info: '详情'
       }
     }

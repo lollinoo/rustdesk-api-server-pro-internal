@@ -463,6 +463,7 @@ declare namespace App {
             selectType: string;
           };
           mailLog: {
+            loadFailed: string;
             info: string;
           };
         };

@@ -230,6 +230,7 @@ const local: App.I18n.Schema = {
         selectType: 'Seleziona tipo'
       },
       mailLog: {
+        loadFailed: 'Impossibile caricare il contenuto del messaggio.',
         info: 'Informazioni'
       }
     }

@@ -234,6 +234,7 @@ const local: App.I18n.Schema = {
         selectType: 'Выбрать тип'
       },
       mailLog: {
+        loadFailed: 'Не удалось загрузить текст письма.',
         info: 'Информация'
       }
     }
