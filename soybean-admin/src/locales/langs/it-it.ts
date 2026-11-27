@@ -151,7 +151,6 @@ const local: App.I18n.Schema = {
     403: 'Permesso negato',
     404: 'Pagina non trovata',
     500: 'Errore del server',
-    'iframe-page': 'Iframe',
     home: 'Home',
     audit: 'Audit',
     user: 'Gestione utenti',

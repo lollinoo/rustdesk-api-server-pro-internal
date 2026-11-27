@@ -25,7 +25,6 @@ declare module "@elegant-router/types" {
     "audit_filetransferlogs": "/audit/filetransferlogs";
     "devices": "/devices";
     "home": "/home";
-    "iframe-page": "/iframe-page/:url";
     "login": "/login/:module(pwd-login)?";
     "system": "/system";
     "system_mail": "/system/mail";
@@ -71,7 +70,6 @@ declare module "@elegant-router/types" {
     | "audit"
     | "devices"
     | "home"
-    | "iframe-page"
     | "login"
     | "system"
     | "user"
@@ -94,7 +92,6 @@ declare module "@elegant-router/types" {
     | "403"
     | "404"
     | "500"
-    | "iframe-page"
     | "login"
     | "audit_baselogs"
     | "audit_filetransferlogs"
