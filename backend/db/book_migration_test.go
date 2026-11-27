@@ -38,3 +38,46 @@ func TestModernPeerMigration(t *testing.T) {
 		t.Fatal("missing modern identity constraint")
 	}
 }
+
+func TestMergePersonalBooks(t *testing.T) {
+	e, err := xorm.NewEngine("sqlite", filepath.Join(t.TempDir(), "books.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	if err := e.Sync(&model.AddressBook{}, &model.Peer{}, &model.AddressBookTag{}, &model.AddressBookGrant{}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 3; i++ {
+		ab := model.AddressBook{Id: i, Name: model.PersonalAddressBookName, UserId: 9, Shared: i == 2}
+		if _, err := e.Insert(&ab); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.Insert(&model.Peer{UserId: 9, AbId: i, RustdeskId: "same"}, &model.AddressBookTag{UserId: 9, AbId: i, Name: "same"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.Insert(&model.Peer{UserId: 9, AbId: 3, RustdeskId: "another"}, &model.AddressBookTag{UserId: 9, AbId: 3, Name: "another"}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := MigratePersonalBooks(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, m := range []any{&model.AddressBookTag{}, &model.Peer{}} {
+		total, err := e.Where("ab_id=1").Count(m)
+		if err != nil || total != 2 {
+			t.Fatalf("personal entries %d: %v", total, err)
+		}
+		total, err = e.Where("ab_id=2").Count(m)
+		if err != nil || total != 1 {
+			t.Fatalf("shared entries %d: %v", total, err)
+		}
+	}
+	var ab model.AddressBook
+	found, err := e.Where("personal_owner=9").Get(&ab)
+	if !found || err != nil || ab.Id != 1 {
+		t.Fatal(ab, err)
+	}
+}

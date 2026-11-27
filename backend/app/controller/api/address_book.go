@@ -204,27 +204,17 @@ func (c *AddressBookController) PostAb() mvc.Result {
 func (c *AddressBookController) PostAbPersonal() mvc.Result {
 	user := c.GetUser()
 	var ab model.AddressBook
-	has, err := c.Db.Where("user_id = ?", user.Id).Get(&ab)
+	err := c.writeForOwner(user.Id, func(s *xorm.Session) error {
+		found, err := s.Where("personal_owner = ?", user.Id).Get(&ab)
+		if err != nil || found {
+			return err
+		}
+		ab = model.AddressBook{PersonalOwner: &user.Id, UserId: user.Id, Guid: guid.New().String(), Name: model.PersonalAddressBookName, Owner: user.Username, MaxPeer: model.MaxPeer, Note: "default address book", Rule: 3}
+		_, err = s.Insert(&ab)
+		return err
+	})
 	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
-
-	if !has {
-		g := guid.New()
-		ab.UserId = user.Id
-		ab.Guid = g.String()
-		ab.Name = model.PersonalAddressBookName
-		ab.Owner = user.Username
-		ab.MaxPeer = model.MaxPeer
-		ab.Note = "default address book"
-		ab.Rule = 3 // full control
-		if _, err := c.Db.Insert(&ab); err != nil {
-			return mvc.Response{Code: iris.StatusInternalServerError, Object: iris.Map{"error": "Could not create personal address book"}}
-		}
+		return mvc.Response{Code: iris.StatusInternalServerError, Object: iris.Map{"error": "could not load personal address book"}}
 	}
 
 	return mvc.Response{
@@ -237,7 +227,10 @@ func (c *AddressBookController) PostAbPersonal() mvc.Result {
 func (c *AddressBookController) PostAbSettings() mvc.Result {
 	user := c.GetUser()
 	var ab model.AddressBook
-	_, _ = c.Db.Where("user_id = ?", user.Id).Get(&ab)
+	_, err := c.Db.Where("personal_owner = ?", user.Id).Get(&ab)
+	if err != nil {
+		return mvc.Response{Code: iris.StatusInternalServerError, Object: iris.Map{"error": "could not load address book settings"}}
+	}
 	return mvc.Response{
 		Object: iris.Map{
 			"max_peer_one_ab": ab.MaxPeer,

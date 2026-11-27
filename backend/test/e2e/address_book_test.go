@@ -260,3 +260,24 @@ func TestRepeatAddKeepsEditablePeer(t *testing.T) {
 		t.Fatalf("peers %+v, err %v", peers, err)
 	}
 }
+
+func TestPersonalBookFirstUse(t *testing.T) {
+	f := books(t)
+	f.insert(&model.AddressBook{Guid: "shared", Name: model.PersonalAddressBookName, Shared: true, UserId: 1})
+	done := make(chan *httptest.ResponseRecorder, 5)
+	for i := 0; i < cap(done); i++ {
+		go func() { done <- f.call("POST", "/api/ab/personal", "", 1) }()
+	}
+	var first string
+	for i := 0; i < cap(done); i++ {
+		rec := <-done
+		var v struct{ Guid string }
+		decodeJSON(t, rec, &v)
+		if i == 0 {
+			first = v.Guid
+		}
+		if v.Guid == "" || v.Guid == "shared" || v.Guid != first {
+			t.Errorf("personal GUID %q; first %q", v.Guid, first)
+		}
+	}
+}

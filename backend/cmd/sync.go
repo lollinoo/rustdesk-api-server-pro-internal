@@ -43,6 +43,9 @@ var dbSyncCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("synchronize database schema: %w", err)
 		}
+		if err := db.MigratePersonalBooks(engine); err != nil {
+			return fmt.Errorf("reconcile personal books: %w", err)
+		}
 		fmt.Println("Database tables sync success")
 		return nil
 	},
