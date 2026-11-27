@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"github.com/kataras/iris/v12"
+	"github.com/kataras/iris/v12/middleware/requestid"
 	"runtime/debug"
 )
 
@@ -13,7 +14,7 @@ func RequestLogger() iris.Handler {
 		if matched := ctx.GetCurrentRoute(); matched != nil {
 			route = matched.Path()
 		}
-		ctx.Application().Logger().Infof("%s %s %d", ctx.Method(), route, ctx.GetStatusCode())
+		ctx.Application().Logger().Infof("%s %s %d request_id=%s", ctx.Method(), route, ctx.GetStatusCode(), requestid.Get(ctx))
 	}
 }
 
@@ -22,7 +23,7 @@ func RequestLogger() iris.Handler {
 func RecoverRequest(ctx iris.Context) {
 	defer func() {
 		if recover() != nil {
-			ctx.Application().Logger().Errorf("request handler panic\n%s", debug.Stack())
+			ctx.Application().Logger().Errorf("request handler panic request_id=%s\n%s", requestid.Get(ctx), debug.Stack())
 			ctx.StopWithStatus(iris.StatusInternalServerError)
 		}
 	}()

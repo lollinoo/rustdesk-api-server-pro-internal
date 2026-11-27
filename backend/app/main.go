@@ -6,6 +6,7 @@ import (
 	"rustdesk-api-server-pro/config"
 	"rustdesk-api-server-pro/db"
 
+	"github.com/google/uuid"
 	"github.com/kataras/iris/v12"
 	"github.com/kataras/iris/v12/middleware/cors"
 	"github.com/kataras/iris/v12/middleware/requestid"
@@ -13,7 +14,11 @@ import (
 
 func newApp(cfg *config.ServerConfig) (*iris.Application, error) {
 	app := iris.New()
-	app.UseRouter(requestid.New(), middleware.RecoverRequest)
+	app.UseRouter(requestid.New(func(ctx iris.Context) string {
+		id := uuid.NewString()
+		ctx.Header("X-Request-ID", id)
+		return id
+	}), middleware.RecoverRequest)
 	app.UseRouter(cors.New().ExtractOriginFunc(cors.DefaultOriginExtractor).ReferrerPolicy(cors.NoReferrerWhenDowngrade).AllowOriginFunc(cors.AllowAnyOrigin).Handler())
 
 	dbEngine, err := db.NewEngine(cfg.Db)
