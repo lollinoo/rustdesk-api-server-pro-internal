@@ -1,14 +1,17 @@
 package service
 
 import (
+	"github.com/pquerna/otp/totp"
 	"os"
 	"path/filepath"
 	"rustdesk-api-server-pro/app/form/admin"
 	"rustdesk-api-server-pro/app/model"
 	"rustdesk-api-server-pro/db"
+	"rustdesk-api-server-pro/util"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"xorm.io/xorm"
 )
 
@@ -114,6 +117,55 @@ func TestUsernameMigrationAndConcurrentCreation(t *testing.T) {
 			}
 			if successes != 1 {
 				t.Fatal(successes)
+			}
+		})
+	}
+}
+
+func TestPasswordAndFactorResetInvalidateBothCredentialKinds(t *testing.T) {
+	for _, reset := range []string{"password", "factor"} {
+		t.Run(reset, func(t *testing.T) {
+			s, f, u := authFixture(t, model.LOGIN_TFA_CHECK)
+			pending := s.Start(f, true)
+			if pending["secret"] == nil {
+				t.Fatal(pending)
+			}
+			if _, err := s.db.Insert(&model.AuthToken{UserId: u.Id, Status: 1}); err != nil {
+				t.Fatal(err)
+			}
+			form := admin.UserForm{Id: u.Id, Username: u.Username, Status: 1, IsAdmin: true, LoginVerify: u.LoginVerify}
+			if reset == "password" {
+				form.Password = "replacement"
+			} else {
+				key, err := totp.Generate(totp.GenerateOpts{Issuer: "test", AccountName: u.Username})
+				if err != nil {
+					t.Fatal(err)
+				}
+				form.TwoFactorAuthSecret = key.Secret()
+				form.TwoFactorAuthCode, err = totp.GenerateCode(key.Secret(), time.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := EditAccount(s.db, form); err != nil {
+				t.Fatal(err)
+			}
+			for _, table := range []interface{}{&model.AuthToken{}, &model.VerifyCode{}} {
+				n, err := s.db.Where("user_id=? AND status=1", u.Id).Count(table)
+				if err != nil || n != 0 {
+					t.Fatal(table, n, err)
+				}
+			}
+			var current model.User
+			ok, err := s.db.ID(u.Id).Get(&current)
+			if err != nil || !ok {
+				t.Fatal(err)
+			}
+			if reset == "factor" && current.TwoFactorAuthSecret != form.TwoFactorAuthSecret {
+				t.Fatal("factor reset failed")
+			}
+			if reset == "password" && !util.PasswordVerify(form.Password, current.Password) {
+				t.Fatal("password reset failed")
 			}
 		})
 	}
