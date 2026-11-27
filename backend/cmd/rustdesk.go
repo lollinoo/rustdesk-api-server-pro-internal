@@ -38,13 +38,12 @@ var rustdeskStartCmd = &cobra.Command{
 	Use:                   "start",
 	Short:                 "Start the rustdesk-server",
 	DisableFlagsInUseLine: true,
-	Run: func(cmd *cobra.Command, args []string) {
-		ret, err := rustdesk.StartServer()
-		if ret {
-			fmt.Println("rustdesk-server started")
-		} else {
-			fmt.Println("rustdesk-server failed to start:", err.Error())
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := rustdesk.StartServer(); err != nil {
+			return err
 		}
+		fmt.Println("rustdesk-server started")
+		return nil
 	},
 }
 
@@ -52,9 +51,12 @@ var rustdeskStopCmd = &cobra.Command{
 	Use:                   "stop",
 	Short:                 "Stop the rustdesk-server",
 	DisableFlagsInUseLine: true,
-	Run: func(cmd *cobra.Command, args []string) {
-		rustdesk.StopServer()
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := rustdesk.StopServer(); err != nil {
+			return err
+		}
 		fmt.Println("rustdesk-server stopped")
+		return nil
 	},
 }
 
@@ -62,16 +64,11 @@ var rustdeskRestartCmd = &cobra.Command{
 	Use:                   "restart",
 	Short:                 "Restart the rustdesk-server",
 	DisableFlagsInUseLine: true,
-	Run: func(cmd *cobra.Command, args []string) {
-		rustdesk.StopServer()
-		fmt.Println("rustdesk-server stopped")
-
-		_, err := rustdesk.StartServer()
-		if err != nil {
-			fmt.Println("rustdesk-server start failed:", err.Error())
-			return
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := rustdesk.StopServer(); err != nil {
+			return err
 		}
-		fmt.Println("rustdesk-server started")
+		return rustdesk.StartServer()
 	},
 }
 
@@ -79,12 +76,13 @@ var rustdeskStatusCmd = &cobra.Command{
 	Use:                   "status",
 	Short:                 "Show rustdesk-server status",
 	DisableFlagsInUseLine: true,
-	Run: func(cmd *cobra.Command, args []string) {
-		hbbrIsRunning, hbbsIsRunning := rustdesk.Status()
-
-		fmt.Println("ServerName\t", "IsRunning")
-		fmt.Println("hbbr\t\t", hbbrIsRunning)
-		fmt.Println("hbbs\t\t", hbbsIsRunning)
+	RunE: func(cmd *cobra.Command, args []string) error {
+		running, err := rustdesk.Status()
+		if err != nil {
+			return err
+		}
+		fmt.Printf("ServerName\tIsRunning\nhbbr\t%t\nhbbs\t%t\n", running[0], running[1])
+		return nil
 	},
 }
 

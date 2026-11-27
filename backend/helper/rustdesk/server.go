@@ -3,20 +3,10 @@ package rustdesk
 import (
 	"fmt"
 	"os"
-	"os/exec"
+
 	"path"
 	"path/filepath"
 	"runtime"
-	"strconv"
-
-	"github.com/shirou/gopsutil/v3/process"
-)
-
-var (
-	serverBinDir = GetRustdeskServerBinDir()
-
-	hbbrPidFile = filepath.Join(serverBinDir, "hbbr.pid")
-	hbbsPidFile = filepath.Join(serverBinDir, "hbbs.pid")
 )
 
 func GetRustdeskServerBinDir() string {
@@ -41,95 +31,17 @@ func binaryPaths(dir string) (string, string, error) {
 	return filepath.Join(dir, "hbbr"+ext), filepath.Join(dir, "hbbs"+ext), nil
 }
 
-func StartServer() (bool, error) {
-	hbbr, hbbs, err := binaryPaths(serverBinDir)
-	if err != nil {
-		return false, err
-	}
-
-	pHbbr := exec.Command(hbbr)
-	pHbbr.Dir = serverBinDir
-	err = pHbbr.Start()
-	if err != nil {
-		fmt.Println("hbbr start error:", err.Error())
-		return false, err
-	}
-	err = os.WriteFile(hbbrPidFile, []byte(strconv.Itoa(pHbbr.Process.Pid)), os.ModePerm)
-	if err != nil {
-		fmt.Println("write hbbr pid file error:", err.Error())
-		return false, err
-	}
-
-	pHbbs := exec.Command(hbbs)
-	pHbbs.Dir = serverBinDir
-	err = pHbbs.Start()
-	if err != nil {
-		fmt.Println("hbbs start error:", err.Error())
-		return false, err
-	}
-	err = os.WriteFile(hbbsPidFile, []byte(strconv.Itoa(pHbbs.Process.Pid)), os.ModePerm)
-	if err != nil {
-		fmt.Println("write hbbs pid file error:", err.Error())
-		return false, err
-	}
-	return true, nil
-}
-
-func read_server_pid() (hbbrPid, hbbsPid int) {
-	hbbrPidBytes, err := os.ReadFile(hbbrPidFile)
-	if err != nil {
-		return -1, -1
-	}
-	hbbrPid, err = strconv.Atoi(string(hbbrPidBytes))
-	if err != nil {
-		return -1, -1
-	}
-
-	hbbsPidBytes, err := os.ReadFile(hbbsPidFile)
-	if err != nil {
-		return -1, -1
-	}
-
-	hbbsPid, err = strconv.Atoi(string(hbbsPidBytes))
-	if err != nil {
-		return -1, -1
-	}
-
-	return hbbrPid, hbbsPid
-}
-
-func StopServer() bool {
-
-	hbbrPid, hbbsPid := read_server_pid()
-
-	hbbr, _ := process.NewProcess(int32(hbbrPid))
-	hbbs, _ := process.NewProcess(int32(hbbsPid))
-
-	hbbr.Kill()
-	hbbs.Kill()
-
-	return true
-}
-
-func Status() (hbbrIsRunning, hbbsIsRunning bool) {
-	hbbrPid, hbbsPid := read_server_pid()
-
-	hbbr, _ := process.NewProcess(int32(hbbrPid))
-	hbbs, _ := process.NewProcess(int32(hbbsPid))
-
-	hbbrIsRunning, _ = hbbr.IsRunning()
-	hbbsIsRunning, _ = hbbs.IsRunning()
-
-	return hbbrIsRunning, hbbsIsRunning
-}
+func StartServer() error       { _, err := daemonAction("start"); return err }
+func StopServer() error        { _, err := daemonAction("stop"); return err }
+func Status() ([2]bool, error) { return daemonAction("status") }
 
 func Keys() (public, private string) {
-	publicKeysBytes, err := os.ReadFile(path.Join(serverBinDir, "id_ed25519.pub"))
+	publicKeysBytes, err := os.ReadFile(path.Join(GetRustdeskServerBinDir(), "id_ed25519.pub"))
 	if err != nil {
 		return "", ""
 	}
 
-	privateKeysBytes, err := os.ReadFile(path.Join(serverBinDir, "id_ed25519"))
+	privateKeysBytes, err := os.ReadFile(path.Join(GetRustdeskServerBinDir(), "id_ed25519"))
 	if err != nil {
 		return "", ""
 	}
