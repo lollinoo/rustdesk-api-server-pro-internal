@@ -208,3 +208,33 @@ func TestSharedBookGrants(t *testing.T) {
 		t.Errorf("orphan count %d: %v", n, err)
 	}
 }
+
+func TestAccountBookQuota(t *testing.T) {
+	f := books(t)
+	if _, err := f.engine.ID(1).Cols("licensed_devices").Update(&model.User{LicensedDevices: 2}); err != nil {
+		t.Fatal(err)
+	}
+	f.insert(&model.AddressBook{UserId: 1, Guid: "a"}, &model.AddressBook{UserId: 1, Guid: "b"})
+	legacy := `{"data":"{\"peers\":[{\"id\":\"legacy\"}],\"tags\":[]}"}`
+	f.success("POST", "/api/ab", legacy, 1)
+	done := make(chan *httptest.ResponseRecorder, 2)
+	for _, book := range []string{"a", "b"} {
+		go func(book string) { done <- f.call("POST", "/api/ab/peer/add/"+book, `{"id":"modern"}`, 1) }(book)
+	}
+	accepted := 0
+	for i := 0; i < 2; i++ {
+		r := <-done
+		if r.Code == 200 && r.Body.Len() == 0 {
+			accepted++
+		} else if !strings.Contains(r.Body.String(), "exceed_max_devices") {
+			t.Error(r.Body)
+		}
+	}
+	if accepted != 1 {
+		t.Errorf("accepted %d additions in final slot", accepted)
+	}
+	rec := f.call("POST", "/api/ab", `{"data":"{\"peers\":[{\"id\":\"one\"},{\"id\":\"two\"}],\"tags\":[]}"}`, 1)
+	if !strings.Contains(rec.Body.String(), "licenses") {
+		t.Errorf("legacy replacement exceeded shared quota: %s", rec.Body)
+	}
+}

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"rustdesk-api-server-pro/app/form/api"
 	"rustdesk-api-server-pro/app/model"
 	"rustdesk-api-server-pro/db"
@@ -104,24 +105,6 @@ func (c *AddressBookPeerController) HandleAbPeerAdd() mvc.Result {
 		return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "missing peer id"}}
 	}
 
-	totalPeers, err := c.Db.Where("user_id = ? and ab_id = ?", ab.UserId, ab.Id).Count(&model.Peer{})
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
-
-	// 限制单个地址簿最大Peer数量
-	if ab.MaxPeer > 0 && totalPeers >= int64(ab.MaxPeer) {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": "exceed_max_devices",
-			},
-		}
-	}
-
 	if form.Tags == nil {
 		form.Tags = []string{}
 	}
@@ -147,7 +130,26 @@ func (c *AddressBookPeerController) HandleAbPeerAdd() mvc.Result {
 		LoginName:        form.LoginName,
 		SameServer:       bool(form.SameServer),
 	}
-	_, err = c.Db.Insert(&peer)
+	err = c.writeForOwner(ab.UserId, func(session *xorm.Session) error {
+		room, err := accountHasRoom(session, ab.UserId, false, 1)
+		if err != nil {
+			return err
+		}
+		if !room {
+			return errors.New("exceed_max_devices")
+		}
+		if ab.MaxPeer > 0 {
+			total, err := session.Where("user_id=? AND ab_id=?", ab.UserId, ab.Id).Count(&model.Peer{})
+			if err != nil {
+				return err
+			}
+			if total >= int64(ab.MaxPeer) {
+				return errors.New("exceed_max_devices")
+			}
+		}
+		_, err = session.Insert(&peer)
+		return err
+	})
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{

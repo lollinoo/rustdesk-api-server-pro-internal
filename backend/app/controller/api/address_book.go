@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"rustdesk-api-server-pro/app/form/api"
 	"rustdesk-api-server-pro/app/model"
 	"rustdesk-api-server-pro/db"
@@ -138,44 +139,7 @@ func (c *AddressBookController) PostAb() mvc.Result {
 		}
 	}
 
-	session := c.Db.NewSession()
-	defer session.Close()
-	err = session.Begin()
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
 	user := c.GetUser()
-	if user.LicensedDevices > 0 && len(abData.Peers) > user.LicensedDevices {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": "Number of equipment in excess of licenses",
-			},
-		}
-	}
-	_, err = session.Where("user_id = ?", user.Id).Delete(&model.Tags{})
-	if err != nil {
-		_ = session.Rollback()
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
-
-	_, err = session.Where("user_id = ? AND (ab_id = 0 OR ab_id IS NULL)", user.Id).Delete(&model.Peer{})
-	if err != nil {
-		_ = session.Rollback()
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
-
 	tags := make([]*model.Tags, 0)
 	for _, tag := range abData.Tags {
 		tags = append(tags, &model.Tags{
@@ -184,18 +148,6 @@ func (c *AddressBookController) PostAb() mvc.Result {
 			Color:  strconv.FormatInt(tagColors[tag], 10),
 		})
 	}
-	if len(tags) > 0 {
-		_, err = session.Insert(tags)
-		if err != nil {
-			_ = session.Rollback()
-			return mvc.Response{
-				Object: iris.Map{
-					"error": err.Error(),
-				},
-			}
-		}
-	}
-
 	peers := make([]*model.Peer, 0)
 	for _, peer := range abData.Peers {
 		peerTags := ""
@@ -214,19 +166,30 @@ func (c *AddressBookController) PostAb() mvc.Result {
 			Tags:       peerTags,
 		})
 	}
-	if len(peers) > 0 {
-		_, err = session.Insert(peers)
+	err = c.writeForOwner(user.Id, func(session *xorm.Session) error {
+		room, err := accountHasRoom(session, user.Id, true, len(peers))
 		if err != nil {
-			_ = session.Rollback()
-			return mvc.Response{
-				Object: iris.Map{
-					"error": err.Error(),
-				},
+			return err
+		}
+		if !room {
+			return errors.New("Number of equipment in excess of licenses")
+		}
+		if _, err := session.Where("user_id=?", user.Id).Delete(&model.Tags{}); err != nil {
+			return err
+		}
+		if _, err := session.Where("user_id=? AND (ab_id=0 OR ab_id IS NULL)", user.Id).Delete(&model.Peer{}); err != nil {
+			return err
+		}
+		if len(tags) > 0 {
+			if _, err := session.Insert(tags); err != nil {
+				return err
 			}
 		}
-	}
-
-	err = session.Commit()
+		if len(peers) > 0 {
+			_, err = session.Omit("ab_id").Insert(peers)
+		}
+		return err
+	})
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{
