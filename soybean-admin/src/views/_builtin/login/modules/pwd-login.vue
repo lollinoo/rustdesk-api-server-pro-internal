@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { $t } from '@/locales';
 import { useNaiveForm } from '@/hooks/common/form';
 import { useAuthStore } from '@/store/modules/auth';
@@ -18,6 +18,11 @@ const model: Api.Form.LoginForm = reactive({
   code: '',
   captchaId: ''
 });
+
+const remember = ref(false);
+const challenge = ref<Api.Auth.LoginChallenge>();
+const factorCode = ref('');
+let captchaRequest = 0;
 
 const captcha: Api.Auth.Captcha = reactive({
   id: '',
@@ -54,18 +59,41 @@ const rules = computed<Record<keyof Api.Form.LoginForm, App.Global.FormRule[]>>(
 });
 
 async function handleSubmit() {
+  if (authStore.loginLoading) return;
   await validate();
-  const err = await authStore.login(model);
-  if (err?.response?.data.message === 'CaptchaError') {
-    handleCaptcha();
+  const credentials = challenge.value
+    ? { secret: challenge.value.secret, factor: challenge.value.tfa_type, verificationCode: factorCode.value }
+    : { ...model };
+  const result = await authStore.login(credentials, remember.value);
+  if (result.challenge) {
+    challenge.value = result.challenge;
+    factorCode.value = '';
+    model.password = '';
+    model.code = '';
+  } else if (result.failed && !challenge.value) {
+    await handleCaptcha();
+  } else if (result.failed) {
+    factorCode.value = '';
   }
 }
 
 async function handleCaptcha() {
-  const c = await fetchCaptcha();
-  captcha.id = c.data?.id || '';
-  captcha.img = c.data?.img || '';
-  model.captchaId = captcha.id || '';
+  captchaRequest += 1;
+  const generation = captchaRequest;
+  model.code = '';
+  model.captchaId = '';
+  captcha.img = '';
+  const { data } = await fetchCaptcha();
+  if (generation === captchaRequest && data) {
+    Object.assign(captcha, data);
+    model.captchaId = data.id;
+  }
+}
+
+function restartLogin() {
+  challenge.value = undefined;
+  factorCode.value = '';
+  handleCaptcha();
 }
 onMounted(() => {
   handleCaptcha();
@@ -73,11 +101,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <NForm ref="formRef" :model="model" :rules="rules" size="large" :show-label="false">
-    <NFormItem path="userName">
+  <NForm ref="formRef" :model="model" :rules="rules" size="large" :show-label="false" @submit.prevent="handleSubmit">
+    <NFormItem v-if="!challenge" path="username">
       <NInput v-model:value="model.username" :placeholder="$t('page.login.common.userNamePlaceholder')" />
     </NFormItem>
-    <NFormItem path="password">
+    <NFormItem v-if="!challenge" path="password">
       <NInput
         v-model:value="model.password"
         type="password"
@@ -85,15 +113,28 @@ onMounted(() => {
         :placeholder="$t('page.login.common.passwordPlaceholder')"
       />
     </NFormItem>
-    <NFormItem path="code">
+    <NFormItem v-if="!challenge" path="code">
       <NInput v-model:value="model.code" :clearable="true" :placeholder="$t('page.login.common.codePlaceholder')" />
       <div class="pl-8px">
         <img width="152" height="40" class="cursor-pointer" :src="captcha.img" @click="handleCaptcha" />
       </div>
     </NFormItem>
+    <NFormItem v-if="challenge">
+      <NInput
+        v-model:value="factorCode"
+        :input-props="{ autocomplete: 'one-time-code' }"
+        :placeholder="
+          $t(
+            challenge.tfa_type === 'email_check'
+              ? 'dataMap.user.loginVerifyLabel.emailCheck'
+              : 'dataMap.user.loginVerifyLabel.tfaCheck'
+          )
+        "
+      />
+    </NFormItem>
     <NSpace vertical :size="24">
       <div class="flex-y-center justify-between">
-        <NCheckbox>{{ $t('page.login.pwdLogin.rememberMe') }}</NCheckbox>
+        <NCheckbox v-model:checked="remember">{{ $t('page.login.pwdLogin.rememberMe') }}</NCheckbox>
       </div>
       <NButton
         attr-type="submit"
@@ -102,10 +143,11 @@ onMounted(() => {
         round
         block
         :loading="authStore.loginLoading"
-        @click="handleSubmit"
+        :disabled="challenge ? !factorCode : !model.captchaId"
       >
         {{ $t('common.confirm') }}
       </NButton>
+      <NButton v-if="challenge" text @click="restartLogin">{{ $t('common.cancel') }}</NButton>
     </NSpace>
   </NForm>
 </template>

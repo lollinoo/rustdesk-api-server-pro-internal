@@ -267,6 +267,7 @@ const local: App.I18n.Schema = {
       password: 'Пароль',
       name: 'Имя',
       email: 'Email',
+      note: 'Примечание',
       licensed_devices: 'Лицензий устройств',
       login_verify: 'Проверен',
       status: 'Статус',

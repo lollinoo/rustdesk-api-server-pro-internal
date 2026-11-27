@@ -1,22 +1,11 @@
 import { request } from '../request';
 
-/**
- * Login
- *
- * @param userName User name
- * @param password Password
- */
-export function fetchLogin(model: Api.Form.LoginForm) {
-  return request<Api.Auth.LoginToken>({
-    url: '/auth/login',
-    method: 'post',
-    data: {
-      username: model.username,
-      password: model.password,
-      code: model.code,
-      captchaId: model.captchaId
-    }
-  });
+export function fetchLogin(data: Api.Form.LoginForm | Api.Auth.FactorAnswer) {
+  return request<Api.Auth.LoginToken | Api.Auth.LoginChallenge>({ url: '/auth/login', method: 'post', data });
+}
+
+export function fetchLogout() {
+  return request({ url: '/auth/logout', method: 'post' });
 }
 
 export function fetchCaptcha() {

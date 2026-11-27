@@ -49,6 +49,17 @@ declare namespace Api {
       token: string;
     }
 
+    interface LoginChallenge {
+      secret: string;
+      tfa_type: 'email_check' | 'tfa_check';
+    }
+
+    interface FactorAnswer {
+      secret: string;
+      factor: LoginChallenge['tfa_type'];
+      verificationCode: string;
+    }
+
     interface Captcha {
       id: string;
       img: string;
@@ -85,18 +96,21 @@ declare namespace Api {
   namespace UserManagement {
     type User = Common.CommonRecord<{
       username: string;
-      password: string;
       name: string;
       email: string;
       licensed_devices: number;
       login_verify: string;
-      tfa_secret: string;
+      tfa_enrolled: boolean;
       note: string;
       status: number;
       is_admin: boolean;
       admin_status: number;
-      tfa_code: string;
     }>;
+    type UserForm = Omit<User, 'tfa_enrolled'> & {
+      password: string;
+      tfa_secret: string;
+      tfa_code: string;
+    };
     type UserList = Common.PaginatingQueryRecord<User>;
 
     type UserSearchParams = CommonType.RecordNullable<

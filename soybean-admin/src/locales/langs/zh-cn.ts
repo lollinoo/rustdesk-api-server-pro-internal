@@ -266,6 +266,7 @@ const local: App.I18n.Schema = {
       password: '密码',
       name: '昵称',
       email: '邮箱',
+      note: '备注',
       licensed_devices: '授权设备数量',
       login_verify: '登录验证',
       status: '状态',

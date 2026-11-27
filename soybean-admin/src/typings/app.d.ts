@@ -489,6 +489,7 @@ declare namespace App {
           password: string;
           name: string;
           email: string;
+          note: string;
           licensed_devices: string;
           login_verify: string;
           status: string;
