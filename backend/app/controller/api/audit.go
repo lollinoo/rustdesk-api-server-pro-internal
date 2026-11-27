@@ -35,12 +35,8 @@ func (c *AuditController) PostAuditConn() mvc.Result {
 	}
 
 	if form.Note != nil {
-		if sessionID == "0" {
-			return invalidAudit()
-		}
-		_, err := c.Db.Where("rustdesk_id = ? AND session_id = ?", form.Id, sessionID).
-			Cols("note").Update(&model.Audit{Note: *form.Note})
-		return c.auditResult(err)
+		// Notes belong to the authenticated session that claimed the audit GUID.
+		return mvc.Response{Code: iris.StatusGone, Object: iris.Map{"error": "use the token-bound audit note endpoint"}}
 	}
 
 	if form.Action != "new" && form.Action != "close" && (form.Action != "" || len(form.Peer) == 0) {
@@ -155,9 +151,6 @@ func (c *AuditController) auditResult(err error) mvc.Result {
 func (c *AuditController) writeAudit(kind string, event api.AuditEvent, write func(*xorm.Session) error) mvc.Result {
 	session := c.Db.NewSession()
 	defer session.Close()
-	if event.Nonce == "" {
-		return c.auditResult(write(session))
-	}
 
 	nonce, err := uuid.Parse(event.Nonce)
 	if err != nil {
