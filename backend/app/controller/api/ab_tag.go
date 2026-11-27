@@ -23,7 +23,7 @@ func (c *AddressBookTagController) BeforeActivation(b mvc.BeforeActivation) {
 func (c *AddressBookTagController) HandleAbTags() mvc.Result {
 	abGuid := c.Ctx.Params().Get("guid")
 
-	user := c.GetUser()
+	user := c.currentUser()
 
 	var ab model.AddressBook
 	_, err := c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
@@ -71,7 +71,7 @@ func (c *AddressBookTagController) HandleAbTagAdd() mvc.Result {
 		}
 	}
 
-	user := c.GetUser()
+	user := c.currentUser()
 
 	var ab model.AddressBook
 	_, err = c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
@@ -115,7 +115,7 @@ func (c *AddressBookTagController) HandleAbTagUpdate() mvc.Result {
 		}
 	}
 
-	user := c.GetUser()
+	user := c.currentUser()
 	var ab model.AddressBook
 	_, err = c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
 	if err != nil {
@@ -154,7 +154,7 @@ func (c *AddressBookTagController) HandleAbTagRename() mvc.Result {
 		}
 	}
 
-	user := c.GetUser()
+	user := c.currentUser()
 	var ab model.AddressBook
 	_, err = c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
 	if err != nil {
@@ -193,7 +193,7 @@ func (c *AddressBookTagController) HandleAbTagDelete() mvc.Result {
 		}
 	}
 
-	user := c.GetUser()
+	user := c.currentUser()
 	var ab model.AddressBook
 	_, err = c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
 	if err != nil {
