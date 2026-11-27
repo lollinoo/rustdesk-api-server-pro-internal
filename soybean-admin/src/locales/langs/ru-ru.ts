@@ -155,7 +155,6 @@ const local: App.I18n.Schema = {
     403: 'Нет доступа',
     404: 'Страница не найдена',
     500: 'Ошибка сервера',
-    'iframe-page': 'Iframe',
     home: 'Обзор',
     audit: 'Аудит',
     user: 'Пользователи',
@@ -235,6 +234,7 @@ const local: App.I18n.Schema = {
         selectType: 'Выбрать тип'
       },
       mailLog: {
+        loadFailed: 'Не удалось загрузить текст письма.',
         info: 'Информация'
       }
     }

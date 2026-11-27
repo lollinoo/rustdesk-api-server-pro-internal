@@ -23,18 +23,36 @@ function closeDrawer() {
   visible.value = false;
 }
 
-const contents = ref<string>();
+const contents = ref('');
+const loading = ref(false);
+const failed = ref(false);
 
-async function init() {
-  const a = await fetchMailLogInfo({ uuid: props.rowData.uuid });
-  contents.value = a.data.content;
-}
+watch(
+  () => (visible.value ? props.rowData?.uuid : undefined),
+  async (uuid, _previous, onCleanup) => {
+    contents.value = '';
+    failed.value = false;
+    loading.value = Boolean(uuid);
+    if (!uuid) return;
 
-watch(visible, () => {
-  if (visible.value) {
-    init();
-  }
-});
+    let active = true;
+    onCleanup(() => {
+      active = false;
+    });
+    try {
+      const { data, error } = await fetchMailLogInfo({ uuid });
+      if (active) {
+        failed.value = Boolean(error || !data);
+        contents.value = data?.content ?? '';
+      }
+    } catch {
+      if (active) failed.value = true;
+    } finally {
+      if (active) loading.value = false;
+    }
+  },
+  { immediate: true }
+);
 </script>
 
 <template>
@@ -60,7 +78,10 @@ watch(visible, () => {
           <NInput v-model:value="rowData.subject!" :disabled="true" />
         </NFormItem>
         <NFormItem :label="$t('dataMap.mailLog.contents')" path="contents">
-          <NInput v-model:value="contents" rows="5" type="textarea" :disabled="true" />
+          <NAlert v-if="failed" type="error">{{ $t('page.system.mailLog.loadFailed') }}</NAlert>
+          <NSpin v-else :show="loading" class="w-full">
+            <NInput :value="contents" rows="5" type="textarea" disabled />
+          </NSpin>
         </NFormItem>
       </NForm>
       <template #action>

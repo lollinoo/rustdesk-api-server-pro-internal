@@ -1,4 +1,7 @@
 import process from 'node:process';
+import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import type { FullConfig } from '@playwright/test';
 
 async function checkResponseOk(url: string, init?: RequestInit) {
@@ -31,6 +34,12 @@ async function globalSetup(_config: FullConfig) {
   if (loginJson.code !== 200 || !loginJson.data?.token) {
     throw new Error('admin login check failed in global setup');
   }
+  const database = process.env.E2E_SQLITE_PATH || '../backend/server.db';
+  const script = fileURLToPath(new URL('./filter-rows.py', import.meta.url));
+  const marker = `e2e-${randomUUID()}`;
+  execFileSync('python3', [script, 'seed', database, marker]);
+  process.env.E2E_FILTER_MARKER = marker;
+  return () => { execFileSync('python3', [script, 'clean', database, marker]); };
 }
 
 export default globalSetup;

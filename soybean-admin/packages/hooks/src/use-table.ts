@@ -89,22 +89,23 @@ export default function useHookTable<A extends ApiFn, T, C>(config: TableConfig<
     }));
   }
 
+  let latestRequest = 0;
+
   async function getData() {
+    latestRequest += 1;
+    const request = latestRequest;
     startLoading();
+    try {
+      const response = await apiFn(formatSearchParams(searchParams));
+      if (request !== latestRequest) return;
 
-    const formattedParams = formatSearchParams(searchParams);
-
-    const response = await apiFn(formattedParams);
-
-    const transformed = transformer(response as Awaited<ReturnType<A>>);
-
-    data.value = transformed.data;
-
-    setEmpty(transformed.data.length === 0);
-
-    await config.onFetched?.(transformed);
-
-    endLoading();
+      const transformed = transformer(response as Awaited<ReturnType<A>>);
+      data.value = transformed.data;
+      setEmpty(transformed.data.length === 0);
+      await config.onFetched?.(transformed);
+    } finally {
+      if (request === latestRequest) endLoading();
+    }
   }
 
   function formatSearchParams(params: Record<string, unknown>) {

@@ -1,6 +1,9 @@
 package db
 
 import (
+	"errors"
+	"math"
+
 	"xorm.io/xorm"
 )
 
@@ -21,6 +24,10 @@ type Pagination struct {
 // Paginate 分页函数，通过传入引擎和数据bean，实现对数据库表的分页查询
 func (p *Pagination) Paginate(query QueryFunc, bean, data interface{}) error {
 
+	if p.PageNo < 1 || p.PageSize < 1 || p.PageSize > 1000 || p.PageNo-1 > math.MaxInt/p.PageSize {
+		return errors.New("invalid pagination: require a positive page and a page size between 1 and 1000")
+	}
+
 	// 使用xorm的Limit方法，根据PageNo和PageSize计算出Offset和Limit，实现对数据的切片查询
 	err := query().Limit(p.PageSize, (p.PageNo-1)*p.PageSize).Find(data, bean)
 	if err != nil {
@@ -34,25 +41,18 @@ func (p *Pagination) Paginate(query QueryFunc, bean, data interface{}) error {
 		return err
 	}
 
-	if totalCount == 0 {
-		return nil
-	}
-
 	// 计算所有相关的页码信息
 	p.TotalCount = totalCount
-	p.TotalPage = int(totalCount)/p.PageSize + 1
-	p.PrevPage = p.PageNo - 1
-	if p.PrevPage < 1 {
-		p.PrevPage = 1
-	}
+	p.TotalPage = p.LastPage()
+	p.PrevPage = min(max(1, p.PageNo-1), p.TotalPage)
 
-	p.NextPage = p.PageNo + 1
-	if p.NextPage > p.TotalPage {
-		p.NextPage = p.TotalPage
+	p.NextPage = p.TotalPage
+	if p.PageNo < p.TotalPage {
+		p.NextPage = p.PageNo + 1
 	}
 
 	// 调用页码列表生成函数
-	p.PageList = p.generatePageList(p.PageNo, p.TotalPage, 5)
+	p.PageList = p.generatePageList(min(p.PageNo, p.TotalPage), p.TotalPage, 5)
 	return nil
 }
 
@@ -87,6 +87,9 @@ func (p *Pagination) FirstPage() int {
 }
 
 func (p *Pagination) LastPage() int {
+	if p.PageSize <= 0 {
+		return 0
+	}
 	lastPage := p.TotalCount / int64(p.PageSize)
 	if p.TotalCount%int64(p.PageSize) != 0 {
 		lastPage++

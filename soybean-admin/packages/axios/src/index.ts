@@ -1,5 +1,5 @@
 import axios, { AxiosError } from 'axios';
-import type { AxiosResponse, CreateAxiosDefaults, InternalAxiosRequestConfig } from 'axios';
+import type { AxiosResponse, CreateAxiosDefaults } from 'axios';
 import axiosRetry from 'axios-retry';
 import { nanoid } from '@sa/utils';
 import { createAxiosConfig, createDefaultOptions, createRetryOptions } from './options';
@@ -28,25 +28,24 @@ function createCommonRequest<ResponseData = any>(
   const retryOptions = createRetryOptions(axiosConf);
   axiosRetry(instance, retryOptions);
 
-  instance.interceptors.request.use(conf => {
-    const config: InternalAxiosRequestConfig = { ...conf };
+  instance.interceptors.request.use(config => opts.onRequest?.(config) || config);
 
-    // set request id
+  async function send(config: CustomAxiosRequestConfig) {
     const requestId = nanoid();
-    config.headers.set(REQUEST_ID_KEY, requestId);
+    const suppliedSignal = config.signal ?? instance.defaults.signal;
+    const controller = suppliedSignal ? undefined : new AbortController();
+    if (controller) abortControllerMap.set(requestId, controller);
 
-    // config abort controller
-    if (!config.signal) {
-      const abortController = new AbortController();
-      config.signal = abortController.signal;
-      abortControllerMap.set(requestId, abortController);
+    try {
+      return await instance({
+        ...config,
+        headers: { ...config.headers, [REQUEST_ID_KEY]: requestId },
+        signal: suppliedSignal ?? controller?.signal
+      });
+    } finally {
+      abortControllerMap.delete(requestId);
     }
-
-    // handle config by hook
-    const handledConfig = opts.onRequest?.(config) || config;
-
-    return handledConfig;
-  });
+  }
 
   instance.interceptors.response.use(
     async response => {
@@ -96,7 +95,7 @@ function createCommonRequest<ResponseData = any>(
   }
 
   return {
-    instance,
+    send,
     opts,
     cancelRequest,
     cancelAllRequest
@@ -113,12 +112,12 @@ export function createRequest<ResponseData = any, State = Record<string, unknown
   axiosConfig?: CreateAxiosDefaults,
   options?: Partial<RequestOption<ResponseData>>
 ) {
-  const { instance, opts, cancelRequest, cancelAllRequest } = createCommonRequest<ResponseData>(axiosConfig, options);
+  const { send, opts, cancelRequest, cancelAllRequest } = createCommonRequest<ResponseData>(axiosConfig, options);
 
   const request: RequestInstance<State> = async function request<T = any, R extends ResponseType = 'json'>(
     config: CustomAxiosRequestConfig
   ) {
-    const response: AxiosResponse<ResponseData> = await instance(config);
+    const response: AxiosResponse<ResponseData> = await send(config);
 
     const responseType = response.config?.responseType || 'json';
 
@@ -148,14 +147,14 @@ export function createFlatRequest<ResponseData = any, State = Record<string, unk
   axiosConfig?: CreateAxiosDefaults,
   options?: Partial<RequestOption<ResponseData>>
 ) {
-  const { instance, opts, cancelRequest, cancelAllRequest } = createCommonRequest<ResponseData>(axiosConfig, options);
+  const { send, opts, cancelRequest, cancelAllRequest } = createCommonRequest<ResponseData>(axiosConfig, options);
 
   const flatRequest: FlatRequestInstance<State, ResponseData> = async function flatRequest<
     T = any,
     R extends ResponseType = 'json'
   >(config: CustomAxiosRequestConfig) {
     try {
-      const response: AxiosResponse<ResponseData> = await instance(config);
+      const response: AxiosResponse<ResponseData> = await send(config);
 
       const responseType = response.config?.responseType || 'json';
 

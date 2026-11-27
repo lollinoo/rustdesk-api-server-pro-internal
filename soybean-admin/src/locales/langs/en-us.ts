@@ -154,7 +154,6 @@ const local: App.I18n.Schema = {
     403: 'No Permission',
     404: 'Page Not Found',
     500: 'Server Error',
-    'iframe-page': 'Iframe',
     home: 'Home',
     audit: 'Audit',
     user: 'User Management',
@@ -234,6 +233,7 @@ const local: App.I18n.Schema = {
         selectType: 'Please select type'
       },
       mailLog: {
+        loadFailed: 'Could not load the message body.',
         info: 'Info'
       }
     }
