@@ -4,6 +4,18 @@ Written automatically after every merge on the main branch. Do not edit by hand.
 
 ---
 
+### Secure daemon and distribution lifecycle (2026-11-27)
+*server v1.5.3-v3 · soybean-admin v2.0.1*
+
+**Bug Fixes & Stability**
+- **installer**: Secure daemon and distribution lifecycle
+
+**Maintenance, CI & Documentation**
+- **server**: Update the Go and container dependency stack
+- **web**: Refresh the admin toolchain and dependencies
+
+---
+
 ### Authenticate device telemetry and audit reports (2026-11-27)
 *server v1.5.3-v2 · soybean-admin v2.0.0*
 

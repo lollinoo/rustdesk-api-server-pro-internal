@@ -35,6 +35,8 @@ Server releases use `<RustDesk client version>-v<revision>`. For example, `1.5.3
 
 Before starting the updated API server manually, run `rustdesk-api-server-pro sync` from the directory containing `server.yaml` to update the existing database schema. The Docker entrypoint runs this command at startup.
 
+The relay manager records each daemon's process ID and creation identity in `rustdesk-server/daemons.json`. Before upgrading an installation that has `hbbr.pid` or `hbbs.pid`, verify and stop those processes through the operating system, then remove their old PID files. The next `rustdesk start` writes the new tracking record. Linux daemon management requires kernel support for PID file descriptors (Linux 5.3 or later).
+
 In the RustDesk client, set **API Server** to the URL of this service. The `rustdesk install --version` command selects a release of [RustDesk Server OSS (`hbbs` and `hbbr`)](https://github.com/rustdesk/rustdesk-server/releases). Its version numbers are independent of the desktop client.
 
 The API server supports local accounts and personal books. OIDC, shared-book permissions, managed device groups, custom-client deployment, recording uploads, and server-side switch grants are outside the supported API surface. Switch grants require integration with a rendezvous server that verifies device keys and consumes the grants.
@@ -116,7 +118,7 @@ db:
   # dsn: "root:123@tcp(localhost:3306)/test?charset=utf8mb4"
 httpConfig:
   printRequestLog: true
-  staticdir: "/app/dist"
+  staticdir: ""
   port: ":12345" # api server port
 
 smtpConfig:
