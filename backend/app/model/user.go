@@ -10,7 +10,7 @@ const LOGIN_ACCESS_TOKEN string = "access_token"
 
 type User struct {
 	Id                  int       `xorm:"'id' int notnull pk autoincr"`
-	Username            string    `xorm:"'username' varchar(50)"`
+	Username            string    `xorm:"'username' varchar(50) unique"`
 	LoginAttempts       int       `xorm:"'login_attempts' int notnull default 0" json:"-"`
 	LoginWindow         int64     `xorm:"'login_window' bigint notnull default 0" json:"-"`
 	Password            string    `json:"-" xorm:"'password' varchar(255)"`
