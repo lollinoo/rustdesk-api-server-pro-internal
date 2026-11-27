@@ -20,7 +20,7 @@ var isAdmin bool
 var userAddCmd = &cobra.Command{
 	Use:   "add",
 	Short: "add user [ add username password][--admin]",
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		username := args[0]
 		password, _ := util.Password(args[1])
 
@@ -33,18 +33,20 @@ var userAddCmd = &cobra.Command{
 			IsAdmin:         isAdmin,
 			Status:          1,
 		}
-		cfg := config.GetServerConfig()
+		cfg, err := config.GetServerConfig()
+		if err != nil {
+			return err
+		}
 		engine, err := db.NewEngine(cfg.Db)
 		if err != nil {
-			fmt.Println("Db Engine create error:", err)
-			return
+			return fmt.Errorf("open database: %w", err)
 		}
 		_, err = engine.Insert(user)
 		if err != nil {
-			fmt.Println("Add error:", err)
-			return
+			return fmt.Errorf("add user: %w", err)
 		}
 		fmt.Println("Add success")
+		return nil
 	},
 }
 

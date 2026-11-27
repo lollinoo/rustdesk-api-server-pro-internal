@@ -57,7 +57,10 @@ func (service *UserService) Login(loginForm api.LoginForm) iris.Map {
 
 		// 发送邮件
 		uuid := util.GetUUID()
-		s := NewMailService()
+		s, err := NewMailService(service.config.SmtpConfig, service.db)
+		if err != nil {
+			return iris.Map{"error": err.Error()}
+		}
 
 		// 查询登录验证的邮件模板
 		tpl, err := s.GetMailTemplateByType(model.MAIL_TPL_TYPE_LOGIN_VERIFY)

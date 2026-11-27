@@ -7,31 +7,24 @@ import (
 	"rustdesk-api-server-pro/db"
 
 	"github.com/kataras/iris/v12"
+	"github.com/kataras/iris/v12/middleware/cors"
+	"github.com/kataras/iris/v12/middleware/requestid"
 )
 
 func newApp(cfg *config.ServerConfig) (*iris.Application, error) {
-	app := iris.Default()
+	app := iris.New()
+	app.UseRouter(requestid.New(), middleware.RecoverRequest)
+	app.UseRouter(cors.New().ExtractOriginFunc(cors.DefaultOriginExtractor).ReferrerPolicy(cors.NoReferrerWhenDowngrade).AllowOriginFunc(cors.AllowAnyOrigin).Handler())
 
 	dbEngine, err := db.NewEngine(cfg.Db)
 	if err != nil {
-		app.Logger().Fatal("Db Engine create error:", err)
-		return nil, err
+		return nil, fmt.Errorf("open database: %w", err)
 	}
 	app.RegisterDependency(dbEngine, cfg)
 
-	app.OnErrorCode(iris.StatusNotFound, func(context iris.Context) {
-		requestInfo := fmt.Sprintf("(404)▶ %s:%s", context.Method(), context.Request().RequestURI)
-		body, _ := context.GetBody()
-		context.Application().Logger().Info(requestInfo)
-		for header, value := range context.Request().Header {
-			fmt.Println(header+":", value)
-		}
-		fmt.Println(string(body))
-	})
-
 	app.Use(iris.Compression)
 	if cfg.HttpConfig.PrintRequestLog {
-		app.Use(middleware.RequestLogger())
+		app.UseRouter(middleware.RequestLogger())
 	}
 
 	SetRoute(app)
@@ -42,15 +35,21 @@ func newApp(cfg *config.ServerConfig) (*iris.Application, error) {
 }
 
 func StartServer() (bool, error) {
-	cfg := config.GetServerConfig()
-
-	StartJobs(cfg)
+	cfg, err := config.GetServerConfig()
+	if err != nil {
+		return false, err
+	}
 
 	app, err := newApp(cfg)
 	if err != nil {
 		return false, err
 	}
 
+	scheduler, err := StartJobs(cfg)
+	if err != nil {
+		return false, err
+	}
+	defer scheduler.Shutdown()
 	err = app.Listen(cfg.HttpConfig.Port, iris.WithoutBodyConsumptionOnUnmarshal)
 	if err != nil {
 		return false, err

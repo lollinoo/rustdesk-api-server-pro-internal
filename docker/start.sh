@@ -1,12 +1,13 @@
 #!/bin/sh
+umask 077
 
 if [ ! -f /usr/local/bin/rustdesk-api-server-pro ]; then
     ln -s /app/rustdesk-api-server-pro /usr/local/bin/rustdesk-api-server-pro
 fi
 
-mkdir /app/data || true
+mkdir -p /app/data || exit $?
 
-cd /app/data
+cd /app/data || exit $?
 
 /app/rustdesk-api-server-pro sync || exit $?
 

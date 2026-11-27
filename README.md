@@ -106,7 +106,7 @@ docker pull ghcr.io/lollinoo/rustdesk-api-server-pro-internal:latest
 ```shell
 cat > /your/path/server.yaml <<'EOF'
 signKey: "sercrethatmaycontainch@r$32chars" # this is the token signing key. change this before start server
-debugMode: true # debug mode
+debugMode: false # debug mode
 db:
   driver: "sqlite"
   dsn: "./server.db"
@@ -115,7 +115,7 @@ db:
   # driver: "mysql"
   # dsn: "root:123@tcp(localhost:3306)/test?charset=utf8mb4"
 httpConfig:
-  printRequestLog: true
+  printRequestLog: false
   staticdir: "/app/dist"
   port: ":12345" # api server port
 

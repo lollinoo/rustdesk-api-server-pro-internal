@@ -1,111 +1,95 @@
 package service
 
 import (
+	"errors"
 	"fmt"
+	"strings"
+	"time"
+
 	"rustdesk-api-server-pro/app/model"
 	"rustdesk-api-server-pro/config"
-	"rustdesk-api-server-pro/db"
-	"strings"
 
-	mail "github.com/xhit/go-simple-mail/v2"
+	mail "github.com/wneessen/go-mail"
+	"xorm.io/xorm"
 )
 
 type MailService struct {
-	mailer *mail.SMTPServer
-	config *config.ServerConfig
+	mailer *mail.Client
+	from   string
+	db     *xorm.Engine
 }
 
-var mailService *MailService
-
-func NewMailService() *MailService {
-
-	// 单例模式
-	if mailService != nil {
-		return mailService
+func NewMailService(cfg *config.SmtpConfig, db *xorm.Engine) (*MailService, error) {
+	if cfg == nil || cfg.Host == "" || cfg.Port <= 0 || cfg.From == "" {
+		return nil, errors.New("email verification requires an SMTP host, port and sender")
 	}
-
-	config := config.GetServerConfig()
-
-	mailer := mail.NewSMTPClient()
-
-	mailer.Host = config.SmtpConfig.Host
-	mailer.Port = config.SmtpConfig.Port
-	mailer.Username = config.SmtpConfig.Username
-	mailer.Password = config.SmtpConfig.Password
-	switch config.SmtpConfig.Encryption {
-	case "ssl/tls":
-		mailer.Encryption = mail.EncryptionSSLTLS
+	options := []mail.Option{mail.WithPort(cfg.Port), mail.WithTimeout(10 * time.Second)}
+	switch strings.ToLower(cfg.Encryption) {
 	case "starttls":
-		mailer.Encryption = mail.EncryptionSTARTTLS
+		options = append(options, mail.WithTLSPolicy(mail.TLSMandatory))
+	case "ssl/tls":
+		options = append(options, mail.WithSSL())
+	case "none":
+		options = append(options, mail.WithTLSPolicy(mail.NoTLS))
 	default:
-		mailer.Encryption = mail.EncryptionNone
+		return nil, errors.New("SMTP encryption must be none, starttls or ssl/tls")
 	}
-
-	return &MailService{
-		mailer: mailer,
-		config: config,
+	if cfg.Username != "" || cfg.Password != "" {
+		options = append(options, mail.WithSMTPAuth(mail.SMTPAuthAutoDiscover), mail.WithUsername(cfg.Username), mail.WithPassword(cfg.Password))
 	}
+	client, err := mail.NewClient(cfg.Host, options...)
+	if err != nil {
+		return nil, err
+	}
+	return &MailService{mailer: client, from: cfg.From, db: db}, nil
 }
 
 func (service *MailService) GetMailTemplateByType(t int) (*model.MailTemplate, error) {
 	var tpl model.MailTemplate
-	_, err := db.DbEngine.Where("type = ?", t).Desc("id").Get(&tpl)
+	found, err := service.db.Where("type = ?", t).Desc("id").Get(&tpl)
 	if err != nil {
 		return nil, err
+	}
+	if !found {
+		return nil, errors.New("mail template is missing")
 	}
 	return &tpl, nil
 }
 
 func (service *MailService) Send(userId, tplId int, to, uuid string, vars map[string]string) error {
-
-	sendLog := &model.MailLogs{
-		UserId: userId,
-		TplId:  tplId,
-		From:   service.config.SmtpConfig.From,
-		To:     to,
-		Uuid:   uuid,
-	}
-
 	var template model.MailTemplate
-	get, err := db.DbEngine.Where("id = ?", tplId).Get(&template)
-	if err != nil || !get {
-		sendLog.Status = model.MAIL_SEND_ERR
-		sendLog.Logs = fmt.Sprintf("template not found or error: %s", err.Error())
-		db.DbEngine.Insert(sendLog)
+	found, err := service.db.ID(tplId).Get(&template)
+	if err != nil {
 		return err
 	}
-
+	if !found {
+		return errors.New("mail template is missing")
+	}
 	body := template.Contents
 	for k, v := range vars {
-		body = strings.Replace(body, k, v, -1)
+		body = strings.ReplaceAll(body, k, v)
 	}
-
-	message := mail.NewMSG()
-	message.SetFrom(service.config.SmtpConfig.From)
-	message.AddTo(to)
-	message.SetSubject(template.Subject)
-	message.SetBody(mail.TextHTML, body)
-
-	sender, err := service.mailer.Connect()
-	if err != nil {
-		sendLog.Status = model.MAIL_SEND_ERR
-		sendLog.Logs = fmt.Sprintf("can not connect smtp server error: %s", err.Error())
-		db.DbEngine.Insert(sendLog)
+	msg := mail.NewMsg()
+	if err = msg.From(service.from); err != nil {
 		return err
 	}
-	err = message.Send(sender)
-	if err != nil {
-		sendLog.Status = model.MAIL_SEND_ERR
-		sendLog.Logs = fmt.Sprintf("send error: %s", err.Error())
-		db.DbEngine.Insert(sendLog)
+	if err = msg.To(to); err != nil {
 		return err
 	}
-
-	sendLog.Subject = template.Subject
-	sendLog.Contents = body
-	sendLog.Status = model.MAIL_SEND_OK
-
-	db.DbEngine.Insert(sendLog)
-
-	return nil
+	msg.Subject(template.Subject)
+	msg.SetBodyString(mail.TypeTextHTML, body)
+	log := model.MailLogs{UserId: userId, TplId: tplId, From: service.from, To: to, Uuid: uuid, Subject: template.Subject, Status: model.MAIL_SEND_OK}
+	// Preserve delivery metadata for challenges. The rendered code belongs only in the message.
+	if template.Type == model.MAIL_TPL_TYPE_OTHER {
+		log.Contents = body
+	}
+	if err = service.mailer.DialAndSend(msg); err != nil {
+		log.Status = model.MAIL_SEND_ERR
+		log.Logs = "SMTP delivery failed"
+	}
+	_, logErr := service.db.Insert(&log)
+	if logErr != nil {
+		return errors.Join(err, fmt.Errorf("record mail delivery: %w", logErr))
+	}
+	return err
 }
