@@ -92,7 +92,8 @@ export default function useHookTable<A extends ApiFn, T, C>(config: TableConfig<
   let latestRequest = 0;
 
   async function getData() {
-    const request = ++latestRequest;
+    latestRequest += 1;
+    const request = latestRequest;
     startLoading();
     try {
       const response = await apiFn(formatSearchParams(searchParams));
