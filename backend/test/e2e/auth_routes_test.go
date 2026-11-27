@@ -23,8 +23,9 @@ func TestAuthRouteSurface(t *testing.T) {
 	}
 	defer engine.Close()
 	a := iris.New()
-	a.RegisterDependency(engine, config.GetDefaultServerConfig())
-	app.SetRoute(a)
+	cfg := config.GetDefaultServerConfig()
+	a.RegisterDependency(engine, cfg)
+	app.SetRoute(a, cfg)
 	if err = a.Build(); err != nil {
 		t.Fatal(err)
 	}
@@ -71,8 +72,9 @@ func TestAdminSessionLifecycle(t *testing.T) {
 				}
 			}
 			a := iris.New()
-			a.RegisterDependency(e, config.GetDefaultServerConfig())
-			app.SetRoute(a)
+			cfg := config.GetDefaultServerConfig()
+			a.RegisterDependency(e, cfg)
+			app.SetRoute(a, cfg)
 			if err = a.Build(); err != nil {
 				t.Fatal(err)
 			}

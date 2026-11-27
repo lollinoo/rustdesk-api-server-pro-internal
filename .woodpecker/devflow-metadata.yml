@@ -1,0 +1,23 @@
+# Metadata events carry no code changes. Query the forge for the current title
+# and description without creating a workspace checkout or installing project dependencies.
+when:
+  - event: pull_request_metadata
+    branch: master
+
+skip_clone: true
+steps:
+  - name: pr-metadata
+    image: alpine:3.22
+    environment:
+      GH_TOKEN:
+        from_secret: gh_pr_read
+    commands:
+      - apk add --no-cache github-cli
+      - |
+        valid=$(gh api "repos/$CI_REPO/pulls/$CI_COMMIT_PULL_REQUEST" --jq '
+          (.title | test("^(feat|fix|refactor|perf|docs|style|test|chore|ci|build)([(][a-z0-9_/-]+[)])?!?: .+")) and
+          ((.body // "") | test("(^|[^[:alnum:]])([Cc]lose[sd]?|[Ff]ix(e[sd])?|[Rr]esolve[sd]?):?[[:space:]]+([[:alnum:]_.-]+/[[:alnum:]_.-]+)?#[0-9]+"))')
+        if [ "$valid" != true ]; then
+          echo 'A Conventional Commit title and an issue-closing reference are required.' >&2
+          exit 1
+        fi

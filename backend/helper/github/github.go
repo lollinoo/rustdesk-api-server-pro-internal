@@ -3,7 +3,9 @@ package github
 import (
 	"encoding/json"
 	"fmt"
-	"os"
+	"io"
+	"net/http"
+	"net/url"
 	"rustdesk-api-server-pro/util"
 )
 
@@ -25,6 +27,7 @@ type Release struct {
 }
 
 type Asset struct {
+	Digest             string `json:"digest"`
 	ID                 int    `json:"id"`
 	Name               string `json:"name"`
 	Label              string `json:"label"`
@@ -37,50 +40,31 @@ type Asset struct {
 	BrowserDownloadURL string `json:"browser_download_url"`
 }
 
-func GetReleases(repo string) *[]Release {
-	repo = fmt.Sprintf("https://api.github.com/repos/%s/releases", repo)
-	resp, err := util.HttpGetString(repo)
+func load(client *http.Client, endpoint string, dest any) error {
+	r, err := util.GetReleaseResponse(client, endpoint)
 	if err != nil {
-		fmt.Println("GetReleases:: Request error:", err)
-		os.Exit(0)
+		return err
 	}
-	releases := &[]Release{}
-	err = json.Unmarshal([]byte(resp), releases)
-	if err != nil {
-		fmt.Println("GetReleases:: json.Unmarshal:", err)
-		os.Exit(0)
-	}
-	return releases
+	defer r.Body.Close()
+	return json.NewDecoder(io.LimitReader(r.Body, 16<<20)).Decode(dest)
 }
 
-func GetLatestRelease(repo string) *Release {
-	repo = fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", repo)
-	resp, err := util.HttpGetString(repo)
-	if err != nil {
-		fmt.Println("GetLatestRelease:: Request error:", err)
-		os.Exit(0)
-	}
-	release := &Release{}
-	err = json.Unmarshal([]byte(resp), release)
-	if err != nil {
-		fmt.Println("GetLatestRelease:: json.Unmarshal:", err)
-		os.Exit(0)
-	}
-	return release
+func GetReleases(client *http.Client, repo string) ([]Release, error) {
+	var list []Release
+	err := load(client, "https://api.github.com/repos/"+repo+"/releases", &list)
+	return list, err
 }
 
-func GetReleaseByTag(repo, tag string) *Release {
-	repo = ReleaseTagURL(repo, tag)
-	resp, err := util.HttpGetString(repo)
-	if err != nil {
-		fmt.Println("GetReleaseByTag:: Request error:", err)
-		os.Exit(0)
+func ReleaseURL(repo, tag string) string {
+	endpoint := ReleaseTagURL(repo, url.PathEscape(tag))
+	if tag == "latest" {
+		endpoint = "https://api.github.com/repos/" + repo + "/releases/latest"
 	}
-	release := &Release{}
-	err = json.Unmarshal([]byte(resp), release)
-	if err != nil {
-		fmt.Println("GetReleaseByTag:: json.Unmarshal:", err)
-		os.Exit(0)
-	}
-	return release
+	return endpoint
+}
+
+func GetRelease(client *http.Client, endpoint string) (Release, error) {
+	var r Release
+	err := load(client, endpoint, &r)
+	return r, err
 }

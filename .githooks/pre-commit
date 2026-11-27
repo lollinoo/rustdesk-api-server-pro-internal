@@ -32,11 +32,10 @@ if git rev-parse -q --verify MERGE_HEAD > /dev/null 2>&1; then MERGING=1; fi
 STAGED=$(git diff --cached --name-only)
 
 while read -r _ _ file tpl; do
-  if ! grep -qxF "$file" <<< "$STAGED"; then continue; fi
+  new=$(git show ":$file" 2> /dev/null) || fail "missing declared version file: $file"
+  new_version=$(df_version_in "$new" "$tpl") || fail "invalid or missing version in $file"
   old=$(git show "HEAD:$file" 2> /dev/null) || continue
-  new=$(git show ":$file" 2> /dev/null) || continue
   old_version=$(df_version_in "$old" "$tpl") || continue
-  new_version=$(df_version_in "$new" "$tpl") || continue
   if [ "$old_version" = "$new_version" ]; then continue; fi
   # During a merge, a version identical to the merged-in commit comes from main, not from a bump here.
   if [ $MERGING -eq 1 ] && merged=$(git show "MERGE_HEAD:$file" 2> /dev/null) \
@@ -45,7 +44,7 @@ while read -r _ _ file tpl; do
   fi
   fail "version bump in '$file' ($old_version -> $new_version) on branch '$BRANCH'." \
     "Versions are bumped automatically after the merge on '$MAIN_BRANCH', so parallel PRs never conflict."
-done < <(df_packages)
+done < <(df_packages_at '')
 
 if grep -qxF CHANGELOG.md <<< "$STAGED"; then
   if git cat-file -e "origin/$MAIN_BRANCH:CHANGELOG.md" 2> /dev/null || git cat-file -e "$MAIN_BRANCH:CHANGELOG.md" 2> /dev/null; then

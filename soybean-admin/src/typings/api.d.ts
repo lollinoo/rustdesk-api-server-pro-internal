@@ -149,6 +149,7 @@ declare namespace Api {
 
   namespace Audit {
     type AuditLog = Common.CommonRecord<{
+      report_verified: boolean;
       username: string;
       conn_id: string;
       rustdesk_id: string;
@@ -168,6 +169,7 @@ declare namespace Api {
     >;
 
     type AuditFileTransferLog = Common.CommonRecord<{
+      report_verified: boolean;
       rustdesk_id: string;
       peer_id: string;
       path: string;

@@ -19,17 +19,18 @@ var userCmd = &cobra.Command{
 var isAdmin bool
 
 var userAddCmd = &cobra.Command{
-	Use:   "add",
-	Short: "add user [ add username password][--admin]",
-	Args:  cobra.ExactArgs(2),
+	Use:          "add",
+	Short:        "add user [ add username password][--admin]",
+	Args:         cobra.ExactArgs(2),
+	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		username := args[0]
-		if args[1] == "" {
-			return fmt.Errorf("password must not be empty")
+		if username == "" || args[1] == "" {
+			return fmt.Errorf("username and password are required")
 		}
 		password, err := util.Password(args[1])
 		if err != nil {
-			return err
+			return fmt.Errorf("hash password: %w", err)
 		}
 
 		user := &model.User{
@@ -48,7 +49,7 @@ var userAddCmd = &cobra.Command{
 		}
 		err = service.InsertAccount(engine, user)
 		if err != nil {
-			return fmt.Errorf("add user: %w", err)
+			return fmt.Errorf("create user: %w", err)
 		}
 		fmt.Println("Add success")
 		return nil
