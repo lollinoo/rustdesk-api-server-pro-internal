@@ -61,3 +61,7 @@ expect_failure hook "$bad_ref"
 test -f passing
 hook "$good_ref"
 hook "(delete) $zeros refs/heads/obsolete $bad"
+# Optional hooks may exit without reading stdin. Even a large multi-ref push
+# must keep the local hook's exit code instead of a producer's broken pipe.
+deletions=$(awk -v z="$zeros" -v old="$bad" 'BEGIN {for(i=0;i<1000;i++) print "(delete)", z, "refs/heads/obsolete-" i, old}')
+hook "$deletions"
