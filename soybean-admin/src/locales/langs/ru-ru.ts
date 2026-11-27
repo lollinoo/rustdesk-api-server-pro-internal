@@ -300,6 +300,9 @@ const local: App.I18n.Schema = {
     audit: {
       username: 'Имя',
       type: 'Тип',
+      source: 'Источник отчёта',
+      verified: 'Подтверждён',
+      unverified: 'Старый (не проверен)',
       conn_id: 'Подключен',
       rustdesk_id: 'Rustdesk ID',
       ip: 'IP',

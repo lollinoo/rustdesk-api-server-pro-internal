@@ -522,6 +522,9 @@ declare namespace App {
         audit: {
           username: string;
           type: string;
+          source: string;
+          verified: string;
+          unverified: string;
           conn_id: string;
           rustdesk_id: string;
           ip: string;

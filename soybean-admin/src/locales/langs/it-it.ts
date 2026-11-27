@@ -296,6 +296,9 @@ const local: App.I18n.Schema = {
     audit: {
       username: 'Nome utente',
       type: 'Tipo',
+      source: 'Origine del rapporto',
+      verified: 'Autenticata',
+      unverified: 'Precedente (non verificata)',
       conn_id: 'ID connessione',
       rustdesk_id: 'ID Rustdesk',
       ip: 'IP',

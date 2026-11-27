@@ -1,10 +1,15 @@
 package e2e
 
 import (
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -33,8 +38,19 @@ func TestRustDeskClientHTTP(t *testing.T) {
 	}
 
 	application := iris.New()
-	application.RegisterDependency(engine, config.GetDefaultServerConfig())
-	app.SetRoute(application)
+	cfg := config.GetDefaultServerConfig()
+	privateKeys := map[string]ed25519.PrivateKey{}
+	cfg.DeviceReports = map[string]config.ReportIdentity{}
+	for id, uuid := range map[string]string{"100200300": "device-uuid", "200300400": "other-device"} {
+		pub, priv, err := ed25519.GenerateKey(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.DeviceReports[id] = config.ReportIdentity{UUID: uuid, PublicKey: base64.StdEncoding.EncodeToString(pub)}
+		privateKeys[id] = priv
+	}
+	application.RegisterDependency(engine, cfg)
+	app.SetRoute(application, cfg)
 	if err := application.Build(); err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +60,12 @@ func TestRustDeskClientHTTP(t *testing.T) {
 		if body != "" {
 			req.Header.Set("Content-Type", "application/json")
 		}
-		if token != "" {
+		if key, ok := privateKeys[token]; ok {
+			stamp := strconv.FormatInt(time.Now().Unix(), 10)
+			msg := fmt.Sprintf("rustdesk-report-v1\n%s\n%s\n%s\n%x", method, path, stamp, sha256.Sum256([]byte(body)))
+			req.Header.Set("X-Report-Time", stamp)
+			req.Header.Set("X-Report-Signature", base64.StdEncoding.EncodeToString(ed25519.Sign(key, []byte(msg))))
+		} else if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
 		rec := httptest.NewRecorder()
@@ -144,6 +165,19 @@ func TestRustDeskClientHTTP(t *testing.T) {
 	})
 
 	t.Run("device heartbeat and sysinfo", func(t *testing.T) {
+		for _, route := range []string{"/api/heartbeat", "/api/sysinfo", "/api/audit/conn", "/api/audit/file", "/api/audit/alarm"} {
+			const report = `{"id":"100200300","uuid":"device-uuid"}`
+			request(t, http.MethodPost, route, "", report, http.StatusUnauthorized)
+			request(t, http.MethodPost, route, "200300400", report, http.StatusUnauthorized)
+		}
+		insert(&model.Device{RustdeskId: "200300400", Uuid: "previous-device", Hostname: "existing"})
+		for _, path := range []string{"/api/heartbeat", "/api/sysinfo"} {
+			request(t, http.MethodPost, path, "200300400", `{"id":"200300400","uuid":"other-device","hostname":"replacement","conns":[1]}`, http.StatusConflict)
+		}
+		var retained model.Device
+		if found, err := engine.Where("rustdesk_id = ?", "200300400").Get(&retained); err != nil || !found || retained.Hostname != "existing" || retained.Uuid != "previous-device" || retained.IsOnline {
+			t.Fatalf("existing device changed: %+v (%v)", retained, err)
+		}
 		for _, tc := range []struct {
 			version string
 			wireVer string
@@ -153,7 +187,7 @@ func TestRustDeskClientHTTP(t *testing.T) {
 			{"1.4.6", "1004060", true},
 			{"1.5.3", "1005030", true},
 		} {
-			rec := request(t, http.MethodPost, "/api/heartbeat", "",
+			rec := request(t, http.MethodPost, "/api/heartbeat", "100200300",
 				`{"id":"100200300","uuid":"device-uuid","modified_at":0,"conns":[42],"ver":`+tc.wireVer+`}`, http.StatusOK)
 			var reply struct {
 				ModifiedAt int64 `json:"modified_at"`
@@ -166,7 +200,7 @@ func TestRustDeskClientHTTP(t *testing.T) {
 				t.Errorf("RustDesk %s: unexpected heartbeat %s", tc.version, rec.Body)
 			}
 		}
-		rec := request(t, http.MethodPost, "/api/sysinfo", "",
+		rec := request(t, http.MethodPost, "/api/sysinfo", "100200300",
 			`{"id":"100200300","uuid":"device-uuid","version":"1.5.3","hostname":"desk","memory":"16GB","os":"Linux","cpu":"4/4 cores"}`, http.StatusOK)
 		if rec.Body.String() != "SYSINFO_UPDATED" {
 			t.Fatal(rec.Body.String())
@@ -257,23 +291,25 @@ func TestRustDeskClientHTTP(t *testing.T) {
 		fileAudit := `{` + device + `,"peer_id":"123456789","type":1,"path":"/example","info":"{}","nonce":"6e2538ed-9d34-44d4-8dc2-ee17c16c59d1"}`
 		alarmAudit := `{` + device + `,"typ":9,"info":"{}","conn_audit_ref":"reference","nonce":"ef0d6e8a-86e3-4fd3-8cab-08f32e22e0cf"}`
 		peerAudit := `{` + device + `,"peer":["123456789","Operator"],"session_id":` + sessionID + `,"type":0,"primary_auth":2,"two_factor":1,"nonce":"2ccec68f-f7d4-46b5-ac67-901dc443236f"}`
-		request(t, http.MethodPost, "/api/audit/conn", "", peerAudit, http.StatusInternalServerError)
+		request(t, http.MethodPost, "/api/audit/conn", "100200300", peerAudit, http.StatusInternalServerError)
 		for _, event := range []struct{ path, body string }{
 			{"/api/audit/conn", newAudit},
 			{"/api/audit/file", fileAudit},
 			{"/api/audit/alarm", alarmAudit},
 		} {
 			for i := 0; i < 2; i++ {
-				rec := request(t, http.MethodPost, event.path, "", event.body, http.StatusOK)
+				rec := request(t, http.MethodPost, event.path, "100200300", event.body, http.StatusOK)
 				if rec.Body.Len() != 0 {
 					t.Fatal(rec.Body.String())
 				}
 			}
 		}
-		request(t, http.MethodPost, "/api/audit/conn", "",
-			`{"id":"200300400","uuid":"other-device","conn_id":42,"action":"new","session_id":0,"ip":"127.0.0.1"}`,
+		request(t, http.MethodPost, "/api/audit/conn", "200300400",
+			`{"nonce":"79cd4aeb-10b4-4d22-b5bd-07f7f612a04c","id":"200300400","uuid":"other-device","conn_id":42,"action":"new","session_id":0,"ip":"127.0.0.1"}`,
 			http.StatusOK)
-		request(t, http.MethodPost, "/api/audit/conn", "", peerAudit, http.StatusOK)
+		request(t, http.MethodPost, "/api/audit/conn", "100200300", peerAudit, http.StatusOK)
+		otherPeer := strings.NewReplacer("100200300", "200300400", "device-uuid", "other-device").Replace(peerAudit)
+		request(t, http.MethodPost, "/api/audit/conn", "200300400", otherPeer, http.StatusOK)
 		const active = "/api/audit/conn/active?id=100200300&session_id=" + sessionID + "&conn_type=0"
 		var guid string
 		decodeJSON(t, request(t, http.MethodGet, active, "operator-token", "", http.StatusOK), &guid)
@@ -285,10 +321,10 @@ func TestRustDeskClientHTTP(t *testing.T) {
 		if restrictedGUID != "" {
 			t.Fatal("unrelated device can read the audit GUID")
 		}
-		request(t, http.MethodPost, "/api/audit/conn", "",
-			`{`+device+`,"action":"close","session_id":`+sessionID+`}`, http.StatusOK)
-		request(t, http.MethodPost, "/api/audit/conn", "",
-			`{"id":"100200300","session_id":`+sessionID+`,"note":"follow-up"}`, http.StatusOK)
+		request(t, http.MethodPost, "/api/audit/conn", "100200300",
+			`{`+device+`,"nonce":"13df8d23-aa8b-42b3-b5e5-efa99b433365","action":"close","session_id":`+sessionID+`}`, http.StatusOK)
+		request(t, http.MethodPost, "/api/audit/conn", "100200300",
+			`{`+device+`,"session_id":`+sessionID+`,"note":"follow-up"}`, http.StatusGone)
 
 		note := `{"guid":"` + guid + `","note":"updated after close"}`
 		request(t, http.MethodPut, "/api/audit", "third-token", note, http.StatusNotFound)
@@ -299,8 +335,8 @@ func TestRustDeskClientHTTP(t *testing.T) {
 		if err := engine.Asc("id").Find(&audits); err != nil {
 			t.Fatal(err)
 		}
-		if len(audits) != 2 || audits[0].ClosedAt.IsZero() || !audits[1].ClosedAt.IsZero() ||
-			audits[0].SessionId != sessionID || audits[0].Note != "updated after close" ||
+		if len(audits) != 2 || !audits[0].ReportVerified || !audits[1].ReportVerified || audits[0].ClosedAt.IsZero() || !audits[1].ClosedAt.IsZero() ||
+			audits[1].SessionId != sessionID || audits[1].Note != "" || audits[0].SessionId != sessionID || audits[0].Note != "updated after close" ||
 			audits[0].PrimaryAuth != 2 || audits[0].TwoFactor != 1 {
 			t.Fatalf("unexpected connection audit %+v", audits)
 		}
@@ -308,14 +344,14 @@ func TestRustDeskClientHTTP(t *testing.T) {
 		if err := engine.Find(&files); err != nil {
 			t.Fatal(err)
 		}
-		if len(files) != 1 || files[0].Uuid != "device-uuid" || files[0].ConnId != 42 {
+		if len(files) != 1 || !files[0].ReportVerified || files[0].Uuid != "device-uuid" || files[0].ConnId != 42 {
 			t.Fatalf("unexpected file audit %+v", files)
 		}
 		var alarms []model.AuditAlarm
 		if err := engine.Find(&alarms); err != nil {
 			t.Fatal(err)
 		}
-		if len(alarms) != 1 || alarms[0].Type != 9 || alarms[0].ConnAuditRef != "reference" {
+		if len(alarms) != 1 || !alarms[0].ReportVerified || alarms[0].Type != 9 || alarms[0].ConnAuditRef != "reference" {
 			t.Fatalf("unexpected alarm audit %+v", alarms)
 		}
 	})
