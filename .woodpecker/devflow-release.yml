@@ -1,8 +1,6 @@
 when:
   - event: push
     branch: master
-    path:
-      exclude: ['**/*.md', 'docs/**']
   - event: manual
     branch: master
 
