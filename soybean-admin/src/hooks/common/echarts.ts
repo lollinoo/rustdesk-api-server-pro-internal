@@ -92,6 +92,7 @@ export function useEcharts<T extends ECOption>(optionsFactory: () => T, hooks: C
 
   let chart: echarts.ECharts | null = null;
   const chartOptions: T = optionsFactory();
+  let hasData = false;
 
   const {
     onRender = instance => {
@@ -131,38 +132,30 @@ export function useEcharts<T extends ECOption>(optionsFactory: () => T, hooks: C
    * @param callback callback function
    */
   async function updateOptions(callback: (opts: T, optsFactory: () => T) => ECOption = () => chartOptions) {
-    if (!isRendered()) return;
+    Object.assign(chartOptions, callback(chartOptions, optionsFactory));
+    hasData = true;
+    if (!chart) return;
 
-    const updatedOpts = callback(chartOptions, optionsFactory);
-
-    Object.assign(chartOptions, updatedOpts);
-
-    if (isRendered()) {
-      chart?.clear();
-    }
-
-    chart?.setOption({ ...updatedOpts, backgroundColor: 'transparent' });
-
-    await onUpdated?.(chart!);
+    chart.clear();
+    chart.setOption({ ...chartOptions, backgroundColor: 'transparent' });
+    await onUpdated?.(chart);
   }
 
   function setOptions(options: T) {
+    Object.assign(chartOptions, options);
     chart?.setOption(options);
   }
 
   /** render chart */
   async function render() {
-    if (!isRendered()) {
-      const chartTheme = darkMode.value ? 'dark' : 'light';
-
-      await nextTick();
-
-      chart = echarts.init(domRef.value, chartTheme);
-
-      chart.setOption({ ...chartOptions, backgroundColor: 'transparent' });
-
-      await onRender?.(chart);
-    }
+    await nextTick();
+    if (!scope.active || chart || !canRender()) return;
+    const chartTheme = darkMode.value ? 'dark' : 'light';
+    const instance = echarts.init(domRef.value, chartTheme);
+    chart = instance;
+    instance.setOption({ ...chartOptions, backgroundColor: 'transparent' });
+    await onRender?.(instance);
+    if (hasData && chart === instance) await onUpdated?.(instance);
   }
 
   /** resize chart */
@@ -174,16 +167,16 @@ export function useEcharts<T extends ECOption>(optionsFactory: () => T, hooks: C
   async function destroy() {
     if (!chart) return;
 
-    await onDestroy?.(chart);
-    chart?.dispose();
+    const instance = chart;
     chart = null;
+    await onDestroy?.(instance);
+    instance.dispose();
   }
 
   /** change chart theme */
   async function changeTheme() {
     await destroy();
     await render();
-    await onUpdated?.(chart!);
   }
 
   /**
