@@ -79,7 +79,7 @@ func (c *UsersController) HandleList() mvc.Result {
 			"licensed_devices": u.LicensedDevices,
 			"note":             u.Note,
 			"login_verify":     u.LoginVerify,
-			"tfa_enrolled":     u.TwoFactorAuthSecret != "",
+			"tfa_enrolled":     u.LoginVerify == model.LOGIN_TFA_CHECK && u.TwoFactorAuthSecret != "",
 			"status":           u.Status,
 			"is_admin":         u.IsAdmin,
 			"created_at":       u.CreatedAt.Format(config.TimeFormat),

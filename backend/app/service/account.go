@@ -52,6 +52,10 @@ func applyProfile(u *model.User, form admin.UserForm) error {
 	u.Status = form.Status
 	u.IsAdmin = form.IsAdmin
 	u.LicensedDevices = max(0, form.LicensedDevices)
+	if u.LoginVerify != model.LOGIN_TFA_CHECK {
+		// Older versions retained dormant seeds after disabling TOTP.
+		u.TwoFactorAuthSecret = ""
+	}
 	if form.LoginVerify != "" {
 		u.LoginVerify = form.LoginVerify
 	}
@@ -125,7 +129,10 @@ func EditAccount(engine *xorm.Engine, form admin.UserForm) error {
 		if _, err = tx.ID(old.Id).Cols("password", "name", "email", "note", "licensed_devices", "login_verify", "tfa_secret", "status", "is_admin").Update(&next); err != nil {
 			return nil, err
 		}
-		sensitive := hash != "" || next.Status != old.Status || next.IsAdmin != old.IsAdmin || next.LoginVerify != old.LoginVerify || next.TwoFactorAuthSecret != old.TwoFactorAuthSecret || (old.LoginVerify == model.LOGIN_EMAIL_CHECK && next.Email != old.Email)
+		factorChanged := next.LoginVerify != old.LoginVerify ||
+			(old.LoginVerify == model.LOGIN_TFA_CHECK && next.TwoFactorAuthSecret != old.TwoFactorAuthSecret) ||
+			(old.LoginVerify == model.LOGIN_EMAIL_CHECK && next.Email != old.Email)
+		sensitive := hash != "" || next.Status != old.Status || next.IsAdmin != old.IsAdmin || factorChanged
 		if sensitive {
 			if _, err = tx.Where("user_id=? AND status=1", old.Id).Cols("status").Update(&model.AuthToken{}); err != nil {
 				return nil, err

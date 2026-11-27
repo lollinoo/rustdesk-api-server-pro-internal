@@ -170,3 +170,32 @@ func TestPasswordAndFactorResetInvalidateBothCredentialKinds(t *testing.T) {
 		})
 	}
 }
+
+func TestReenrollmentRequiresConfirmedSeedAfterLegacyDisable(t *testing.T) {
+	s, f, u := authFixture(t, model.LOGIN_ACCESS_TOKEN)
+	// Old versions retained the secret after switching to password-only login.
+	if u.TwoFactorAuthSecret == "" {
+		t.Fatal("missing legacy fixture")
+	}
+	form := admin.UserForm{Id: u.Id, Username: u.Username, Status: 1, IsAdmin: true, LoginVerify: model.LOGIN_TFA_CHECK}
+	if err := EditAccount(s.db, form); err == nil {
+		t.Fatal("reenrollment without a confirmed seed")
+	}
+	var current model.User
+	if found, err := s.db.ID(u.Id).Get(&current); err != nil || !found || current.LoginVerify != model.LOGIN_ACCESS_TOKEN {
+		t.Fatal("failed enrollment changed the account")
+	}
+	token := s.Start(f, false)["access_token"]
+	if token == nil {
+		t.Fatal("missing initial session")
+	}
+	form.LoginVerify = model.LOGIN_ACCESS_TOKEN
+	form.Name = "Updated name"
+	if err := EditAccount(s.db, form); err != nil {
+		t.Fatal(err)
+	}
+	count, err := s.db.Where("token=? AND status=1", token).Count(&model.AuthToken{})
+	if err != nil || count != 1 {
+		t.Fatal("cosmetic edit revoked a password-only session", err)
+	}
+}
