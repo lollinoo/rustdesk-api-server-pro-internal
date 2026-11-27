@@ -43,8 +43,9 @@ var dbSyncCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("synchronize database schema: %w", err)
 		}
-		// Historical challenge bodies may remain after the template was deleted.
-		_, err = engine.Where("contents <> '' AND (tpl_id IN (SELECT id FROM mail_template WHERE type IN (?, ?)) OR uuid IN (SELECT uuid FROM verify_code WHERE type = ?))", model.MAIL_TPL_TYPE_LOGIN_VERIFY, model.MAIL_TPL_TYPE_REGISTER_VERIFY, model.VC_TYPE_MAIL).Cols("contents").Update(&model.MailLogs{})
+		// Older rows lack a send-time classification. A template may have been
+		// renamed, reclassified or deleted since the message was delivered.
+		_, err = engine.Where("contents <> '' AND retain_body = ?", false).Cols("contents").Update(&model.MailLogs{})
 		if err != nil {
 			return fmt.Errorf("redact historical verification mail: %w", err)
 		}

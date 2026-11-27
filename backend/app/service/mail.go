@@ -80,7 +80,9 @@ func (service *MailService) Send(userId, tplId int, to, uuid string, vars map[st
 	msg.SetBodyString(mail.TypeTextHTML, body)
 	log := model.MailLogs{UserId: userId, TplId: tplId, From: service.from, To: to, Uuid: uuid, Subject: template.Subject, Status: model.MAIL_SEND_OK}
 	// Preserve delivery metadata for challenges. The rendered code belongs only in the message.
-	if template.Type == model.MAIL_TPL_TYPE_OTHER {
+	_, includesCode := vars["{$code}"]
+	if template.Type == model.MAIL_TPL_TYPE_OTHER && !includesCode {
+		log.RetainBody = true
 		log.Contents = body
 	}
 	if err = service.mailer.DialAndSend(msg); err != nil {
