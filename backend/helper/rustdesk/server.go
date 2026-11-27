@@ -24,28 +24,32 @@ func GetRustdeskServerBinDir() string {
 	return path.Join(pwd, "rustdesk-server")
 }
 
-func GetRustdeskServerBin() (hbbr, hbbs string) {
-	dir := GetRustdeskServerBinDir()
-	switch runtime.GOOS {
-	case "windows":
-		hbbr = path.Join(dir, "hbbr.exe")
-		hbbs = path.Join(dir, "hbbs.exe")
-	case "linux":
-		hbbr = path.Join(dir, "hbbr")
-		hbbs = path.Join(dir, "hbbs")
-	default:
-		// now, rustdesk-server only support windows and linux.
+func binaryPaths(dir string) (string, string, error) {
+	info, err := os.Lstat(filepath.Join(dir, "bin"))
+	if err == nil {
+		if !info.IsDir() {
+			return "", "", fmt.Errorf("invalid RustDesk binary directory")
+		}
+		dir = filepath.Join(dir, "bin")
+	} else if !os.IsNotExist(err) {
+		return "", "", err
 	}
-
-	return hbbr, hbbs
+	ext := ""
+	if runtime.GOOS == "windows" {
+		ext = ".exe"
+	}
+	return filepath.Join(dir, "hbbr"+ext), filepath.Join(dir, "hbbs"+ext), nil
 }
 
 func StartServer() (bool, error) {
-	hbbr, hbbs := GetRustdeskServerBin()
+	hbbr, hbbs, err := binaryPaths(serverBinDir)
+	if err != nil {
+		return false, err
+	}
 
 	pHbbr := exec.Command(hbbr)
 	pHbbr.Dir = serverBinDir
-	err := pHbbr.Start()
+	err = pHbbr.Start()
 	if err != nil {
 		fmt.Println("hbbr start error:", err.Error())
 		return false, err
