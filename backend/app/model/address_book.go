@@ -37,3 +37,13 @@ type AddressBookTag struct {
 func (m *AddressBookTag) TableName() string {
 	return "address_book_tag"
 }
+
+// AddressBookGrant assigns sharing rights to one account for one book.
+type AddressBookGrant struct {
+	Id     int `xorm:"'id' int notnull pk autoincr"`
+	AbId   int `xorm:"'ab_id' int notnull unique(member)"`
+	UserId int `xorm:"'user_id' int notnull unique(member)"`
+	Rule   int `xorm:"'rule' int notnull"`
+}
+
+func (*AddressBookGrant) TableName() string { return "address_book_grant" }

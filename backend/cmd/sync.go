@@ -29,7 +29,7 @@ var dbSyncCmd = &cobra.Command{
 			new(model.AuditNonce),
 			new(model.FileTransfer),
 			new(model.Device),
-			new(model.AddressBook),
+			new(model.AddressBook), new(model.AddressBookGrant),
 			new(model.AddressBookTag),
 			new(model.MailLogs),
 			new(model.VerifyCode),

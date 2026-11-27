@@ -30,7 +30,7 @@ func books(t *testing.T) *bookFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { engine.Close() })
-	if err := engine.Sync(new(model.User), new(model.AuthToken), new(model.AddressBook), new(model.Peer), new(model.Tags), new(model.AddressBookTag), new(model.Device)); err != nil {
+	if err := engine.Sync(new(model.User), new(model.AuthToken), new(model.AddressBook), new(model.AddressBookGrant), new(model.Peer), new(model.Tags), new(model.AddressBookTag), new(model.Device)); err != nil {
 		t.Fatal(err)
 	}
 	application := iris.New()
@@ -145,5 +145,66 @@ func TestPeerStatusFilter(t *testing.T) {
 				t.Errorf("peer %s reported %d", p.ID, p.Status)
 			}
 		}
+	}
+}
+
+func TestSharedBookGrants(t *testing.T) {
+	f := books(t)
+	for _, tc := range []struct {
+		guid string
+		rule int
+	}{{"reader", 1}, {"writer", 2}, {"private", 0}} {
+		ab := model.AddressBook{UserId: 1, Guid: tc.guid, Shared: true, Rule: 3}
+		f.insert(&ab)
+		if tc.rule != 0 {
+			f.insert(&model.AddressBookGrant{AbId: ab.Id, UserId: 2, Rule: tc.rule})
+		}
+		f.insert(&model.Peer{UserId: 1, AbId: ab.Id, RustdeskId: tc.guid}, &model.AddressBookTag{UserId: 1, AbId: ab.Id, Name: "work"})
+	}
+	var profiles struct {
+		Total int
+		Data  []struct {
+			Guid string
+			Rule int
+		}
+	}
+	decodeJSON(t, f.call("POST", "/api/ab/shared/profiles", "", 2), &profiles)
+	if profiles.Total != 2 {
+		t.Errorf("discovery returned %+v", profiles)
+	}
+	for _, p := range profiles.Data {
+		if p.Guid == "private" || (p.Guid == "reader" && p.Rule != 1) || (p.Guid == "writer" && p.Rule != 2) {
+			t.Errorf("unexpected grant %+v", p)
+			continue
+		}
+		rec := f.call("POST", "/api/ab/peers?ab="+p.Guid, "", 2)
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), p.Guid) {
+			t.Errorf("%s: %d %s", p.Guid, rec.Code, rec.Body)
+		}
+		rec = f.call("POST", "/api/ab/tags/"+p.Guid, "", 2)
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "work") {
+			t.Errorf("%s: %d %s", p.Guid, rec.Code, rec.Body)
+		}
+	}
+	for _, guid := range []string{"reader", "private", "missing"} {
+		for _, op := range []struct{ method, route, body string }{
+			{"POST", "tag/add", `{"name":"new"}`}, {"PUT", "tag/update", `{"name":"work","color":3}`},
+			{"PUT", "tag/rename", `{"old":"work","new":"office"}`}, {"DELETE", "tag", `["work"]`},
+			{"POST", "peer/add", `{"id":"added"}`}, {"PUT", "peer/update", `{"id":"reader","alias":"new"}`}, {"DELETE", "peer", `["reader"]`},
+		} {
+			rec := f.call(op.method, "/api/ab/"+op.route+"/"+guid, op.body, 2)
+			if rec.Code != 404 {
+				t.Errorf("%s %s %s: %d", op.method, op.route, guid, rec.Code)
+			}
+		}
+	}
+	f.success("POST", "/api/ab/tag/add/writer", `{"name":"team"}`, 2)
+	f.success("POST", "/api/ab/peer/add/writer", `{"id":"added"}`, 2)
+	if !strings.Contains(f.call("POST", "/api/ab/peers?ab=writer", "", 1).Body.String(), "added") {
+		t.Error("owner cannot see writer addition")
+	}
+	n, err := f.engine.Where("ab_id=0").Count(&model.AddressBookTag{})
+	if err != nil || n != 0 {
+		t.Errorf("orphan count %d: %v", n, err)
 	}
 }

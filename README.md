@@ -37,7 +37,7 @@ Before starting the updated API server manually, run `rustdesk-api-server-pro sy
 
 In the RustDesk client, set **API Server** to the URL of this service. The `rustdesk install --version` command selects a release of [RustDesk Server OSS (`hbbs` and `hbbr`)](https://github.com/rustdesk/rustdesk-server/releases). Its version numbers are independent of the desktop client.
 
-The API server supports local accounts and personal books. OIDC, shared-book permissions, managed device groups, custom-client deployment, recording uploads, and server-side switch grants are outside the supported API surface. Switch grants require integration with a rendezvous server that verifies device keys and consumes the grants.
+The API server supports local accounts, personal books and explicitly shared books. On a shared book, each recipient needs an `address_book_grant` row for their account and the book. The effective rule is the lower of the book and grant rules (1 read, 2 read/write, 3 full control). The owner retains full control. OIDC, managed device groups, custom-client deployment, recording uploads, and server-side switch grants are outside the supported API surface. Switch grants require integration with a rendezvous server that verifies device keys and consumes the grants.
 
 Run `cd backend && go test ./...` to exercise the HTTP contract against SQLite. The tests use requests modeled on the [RustDesk 1.5.3 client](https://github.com/rustdesk/rustdesk/tree/1.5.3) and include legacy request formats.
 

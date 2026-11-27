@@ -27,27 +27,17 @@ func (c *AddressBookPeerController) PostAbPeers() mvc.Result {
 	pageSize := c.Ctx.URLParamIntDefault("pageSize", 10)
 	abGuid := c.Ctx.URLParamDefault("ab", "")
 
-	user := c.GetUser()
-
-	var ab model.AddressBook
-	found, err := c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
-	if !found {
-		return mvc.Response{Code: iris.StatusNotFound, Object: iris.Map{"error": "address book not found"}}
+	ab, failure := c.book(abGuid, readBook)
+	if failure != nil {
+		return failure
 	}
 	query := func() *xorm.Session {
-		return c.Db.Table(&model.Peer{}).Where("user_id = ? and ab_id = ?", user.Id, ab.Id).Asc("id")
+		return c.Db.Table(&model.Peer{}).Where("user_id = ? and ab_id = ?", ab.UserId, ab.Id).Asc("id")
 	}
 
 	pagination := db.NewPagination(current, pageSize)
 	peerList := make([]model.Peer, 0)
-	err = pagination.Paginate(query, &model.Peer{}, &peerList)
+	err := pagination.Paginate(query, &model.Peer{}, &peerList)
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{
@@ -106,25 +96,15 @@ func (c *AddressBookPeerController) HandleAbPeerAdd() mvc.Result {
 		}
 	}
 
-	user := c.GetUser()
-	var ab model.AddressBook
-	found, err := c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
-
-	if !found {
-		return mvc.Response{Code: iris.StatusNotFound, Object: iris.Map{"error": "address book not found"}}
+	ab, failure := c.book(abGuid, writeBook)
+	if failure != nil {
+		return failure
 	}
 	if form.Id == "" {
 		return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "missing peer id"}}
 	}
 
-	totalPeers, err := c.Db.Where("user_id = ? and ab_id = ?", user.Id, ab.Id).Count(&model.Peer{})
+	totalPeers, err := c.Db.Where("user_id = ? and ab_id = ?", ab.UserId, ab.Id).Count(&model.Peer{})
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{
@@ -150,7 +130,7 @@ func (c *AddressBookPeerController) HandleAbPeerAdd() mvc.Result {
 		return mvc.Response{Object: iris.Map{"error": err.Error()}}
 	}
 	peer := model.Peer{
-		UserId:           user.Id,
+		UserId:           ab.UserId,
 		AbId:             ab.Id,
 		RustdeskId:       form.Id,
 		Username:         form.Username,
@@ -226,22 +206,12 @@ func (c *AddressBookPeerController) HandleAbPeerUpdate() mvc.Result {
 		updates["tags"] = string(encodedTags)
 	}
 
-	user := c.GetUser()
-	var ab model.AddressBook
-	found, err := c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
-
-	if !found {
-		return mvc.Response{Code: iris.StatusNotFound, Object: iris.Map{"error": "address book not found"}}
+	ab, failure := c.book(abGuid, writeBook)
+	if failure != nil {
+		return failure
 	}
 	var peer model.Peer
-	has, err := c.Db.Where("user_id = ? and ab_id = ? and rustdesk_id = ?", user.Id, ab.Id, rustdeskId).Get(&peer)
+	has, err := c.Db.Where("user_id = ? and ab_id = ? and rustdesk_id = ?", ab.UserId, ab.Id, rustdeskId).Get(&peer)
 	if err != nil {
 		return mvc.Response{Object: iris.Map{"error": err.Error()}}
 	}
@@ -273,22 +243,12 @@ func (c *AddressBookPeerController) HandleAbPeerDelete() mvc.Result {
 		}
 	}
 
-	user := c.GetUser()
-	var ab model.AddressBook
-	found, err := c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
-	}
-
-	if !found {
-		return mvc.Response{Code: iris.StatusNotFound, Object: iris.Map{"error": "address book not found"}}
+	ab, failure := c.book(abGuid, writeBook)
+	if failure != nil {
+		return failure
 	}
 	if len(ids) > 0 {
-		if _, err := c.Db.Where("user_id = ? and ab_id = ?", user.Id, ab.Id).In("rustdesk_id", ids).Delete(&model.Peer{}); err != nil {
+		if _, err := c.Db.Where("user_id = ? and ab_id = ?", ab.UserId, ab.Id).In("rustdesk_id", ids).Delete(&model.Peer{}); err != nil {
 			return mvc.Response{Object: iris.Map{"error": err.Error()}}
 		}
 	}

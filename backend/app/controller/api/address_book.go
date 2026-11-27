@@ -286,14 +286,17 @@ func (c *AddressBookController) PostAbSharedProfiles() mvc.Result {
 	current := c.Ctx.URLParamIntDefault("current", 1)
 	pageSize := c.Ctx.URLParamIntDefault("pageSize", 10)
 
+	userID := c.GetUser().Id
 	query := func() *xorm.Session {
-		q := c.Db.Table(&model.AddressBook{}).Where("shared = 1")
-		return q
+		return accessibleBooks(c.Db.Context(c.Ctx.Request().Context()), userID, readBook).And("address_book.shared = 1")
 	}
-
 	pagination := db.NewPagination(current, pageSize)
 	sharedAbList := make([]model.AddressBook, 0)
-	err := pagination.Paginate(query, &model.AddressBook{}, &sharedAbList)
+	total, err := query().Count(&model.AddressBook{})
+	if err == nil {
+		err = query().Select("address_book.guid, address_book.name, address_book.owner, address_book.note, CASE WHEN address_book_grant.id IS NULL THEN 3 WHEN address_book.rule < address_book_grant.rule THEN address_book.rule ELSE address_book_grant.rule END AS rule").
+			Asc("address_book.id").Limit(pagination.PageSize, (pagination.PageNo-1)*pagination.PageSize).Find(&sharedAbList)
+	}
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{
@@ -314,7 +317,7 @@ func (c *AddressBookController) PostAbSharedProfiles() mvc.Result {
 
 	return mvc.Response{
 		Object: iris.Map{
-			"total": pagination.TotalCount,
+			"total": total,
 			"data":  data,
 		},
 	}

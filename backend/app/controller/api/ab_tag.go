@@ -23,20 +23,13 @@ func (c *AddressBookTagController) BeforeActivation(b mvc.BeforeActivation) {
 func (c *AddressBookTagController) HandleAbTags() mvc.Result {
 	abGuid := c.Ctx.Params().Get("guid")
 
-	user := c.GetUser()
-
-	var ab model.AddressBook
-	_, err := c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
+	ab, failure := c.book(abGuid, readBook)
+	if failure != nil {
+		return failure
 	}
 
 	tags := make([]model.AddressBookTag, 0)
-	err = c.Db.Where("user_id = ? and ab_id = ?", user.Id, ab.Id).Find(&tags)
+	err := c.Db.Where("user_id = ? and ab_id = ?", ab.UserId, ab.Id).Find(&tags)
 	if err != nil {
 		return mvc.Response{
 			Object: iris.Map{
@@ -71,20 +64,13 @@ func (c *AddressBookTagController) HandleAbTagAdd() mvc.Result {
 		}
 	}
 
-	user := c.GetUser()
-
-	var ab model.AddressBook
-	_, err = c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
+	ab, failure := c.book(abGuid, writeBook)
+	if failure != nil {
+		return failure
 	}
 
 	abTag := model.AddressBookTag{
-		UserId: user.Id,
+		UserId: ab.UserId,
 		AbId:   ab.Id,
 		Name:   form.Name,
 		Color:  form.Color,
@@ -115,18 +101,12 @@ func (c *AddressBookTagController) HandleAbTagUpdate() mvc.Result {
 		}
 	}
 
-	user := c.GetUser()
-	var ab model.AddressBook
-	_, err = c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
+	ab, failure := c.book(abGuid, writeBook)
+	if failure != nil {
+		return failure
 	}
 
-	_, err = c.Db.Where("user_id = ? and ab_id = ? and name = ?", user.Id, ab.Id, form.Name).Update(&model.AddressBookTag{
+	_, err = c.Db.Where("user_id = ? and ab_id = ? and name = ?", ab.UserId, ab.Id, form.Name).Update(&model.AddressBookTag{
 		Color: form.Color,
 	})
 	if err != nil {
@@ -154,18 +134,12 @@ func (c *AddressBookTagController) HandleAbTagRename() mvc.Result {
 		}
 	}
 
-	user := c.GetUser()
-	var ab model.AddressBook
-	_, err = c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
+	ab, failure := c.book(abGuid, writeBook)
+	if failure != nil {
+		return failure
 	}
 
-	_, err = c.Db.Where("user_id = ? and ab_id = ? and name = ?", user.Id, ab.Id, form.Old).Update(&model.AddressBookTag{
+	_, err = c.Db.Where("user_id = ? and ab_id = ? and name = ?", ab.UserId, ab.Id, form.Old).Update(&model.AddressBookTag{
 		Name: form.New,
 	})
 	if err != nil {
@@ -193,18 +167,16 @@ func (c *AddressBookTagController) HandleAbTagDelete() mvc.Result {
 		}
 	}
 
-	user := c.GetUser()
-	var ab model.AddressBook
-	_, err = c.Db.Where("user_id = ? and guid = ?", user.Id, abGuid).Get(&ab)
-	if err != nil {
-		return mvc.Response{
-			Object: iris.Map{
-				"error": err.Error(),
-			},
-		}
+	ab, failure := c.book(abGuid, writeBook)
+	if failure != nil {
+		return failure
 	}
 
-	c.Db.Where("user_id = ? and ab_id = ?", user.Id, ab.Id).In("name", names).Delete(&model.AddressBookTag{})
+	if len(names) > 0 {
+		if _, err := c.Db.Where("user_id = ? and ab_id = ?", ab.UserId, ab.Id).In("name", names).Delete(&model.AddressBookTag{}); err != nil {
+			return mvc.Response{Code: iris.StatusInternalServerError, Object: iris.Map{"error": "could not delete tags"}}
+		}
+	}
 
 	return mvc.Response{}
 }
