@@ -6,6 +6,7 @@ import (
 	"rustdesk-api-server-pro/app/model"
 	"rustdesk-api-server-pro/db"
 	"strconv"
+	"strings"
 
 	"github.com/beevik/guid"
 	"github.com/kataras/iris/v12"
@@ -119,6 +120,16 @@ func (c *AddressBookController) PostAb() mvc.Result {
 				"error": err.Error(),
 			},
 		}
+	}
+	if abData.Peers == nil || abData.Tags == nil {
+		return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "snapshot requires peers and tags arrays"}}
+	}
+	seen := make(map[string]bool, len(abData.Peers))
+	for _, peer := range abData.Peers {
+		if strings.TrimSpace(peer.Id) == "" || seen[peer.Id] {
+			return mvc.Response{Code: iris.StatusBadRequest, Object: iris.Map{"error": "snapshot requires a distinct ID for each peer"}}
+		}
+		seen[peer.Id] = true
 	}
 	var tagColors map[string]int64
 	if abData.TagColors != "" {

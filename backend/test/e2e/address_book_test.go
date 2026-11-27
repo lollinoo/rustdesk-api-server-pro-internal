@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http/httptest"
 	"path/filepath"
@@ -91,5 +92,30 @@ func TestPeerConnectionEdits(t *testing.T) {
 				t.Errorf("%s = %v, want %v", k, list.Data[0][k], want)
 			}
 		}
+	}
+}
+
+func TestCompleteLegacySnapshot(t *testing.T) {
+	f := books(t)
+	replace := func(data string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]string{"data": data})
+		return f.call("POST", "/api/ab", string(body), 1)
+	}
+	seed := `{"peers":[{"id":"saved"}],"tags":["work"]}`
+	for _, partial := range []string{`{"tags":[]}`, `{"peers":[]}`, `{"tags":null,"peers":[]}`, `{"tags":[],"peers":[{}]}`, `{"tags":[],"peers":[{"id":"a"},{"id":"a"}]}`} {
+		if rec := replace(seed); rec.Code != 200 || rec.Body.Len() != 0 {
+			t.Fatal(rec.Body)
+		}
+		rec := replace(partial)
+		if rec.Code == 200 && rec.Body.Len() == 0 {
+			t.Errorf("accepted incomplete snapshot %s", partial)
+		}
+		data := f.call("GET", "/api/ab", "", 1).Body.String()
+		if !strings.Contains(data, "saved") || !strings.Contains(data, "work") {
+			t.Errorf("lost snapshot after %s", partial)
+		}
+	}
+	if rec := replace(`{"peers":[],"tags":[]}`); rec.Code != 200 || rec.Body.Len() != 0 {
+		t.Fatal(rec.Body)
 	}
 }
