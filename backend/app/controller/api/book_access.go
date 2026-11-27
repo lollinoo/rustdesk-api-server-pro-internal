@@ -1,10 +1,7 @@
 package api
 
 import (
-	"errors"
-	"modernc.org/sqlite"
 	"rustdesk-api-server-pro/app/model"
-	"time"
 
 	"github.com/kataras/iris/v12"
 	"github.com/kataras/iris/v12/mvc"
@@ -40,32 +37,19 @@ func (c *basicController) book(guid string, required int) (model.AddressBook, mv
 // Take the owner's write lock before reading counts or the personal book. This
 // gives all server instances the same ordering on MySQL and SQLite.
 func (c *basicController) writeForOwner(owner int, change func(*xorm.Session) error) error {
-	ctx := c.Ctx.Request().Context()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		session := c.Db.NewSession()
-		session.Context(ctx)
-		err := session.Begin()
-		if err == nil {
-			_, err = session.Exec("UPDATE `user` SET id=id WHERE id=?", owner)
-		}
-		if err == nil {
-			err = change(session)
-		}
-		if err == nil {
-			err = session.Commit()
-		}
-		session.Close() // rolls back an uncommitted change
-		var sqliteErr *sqlite.Error
-		if !errors.As(err, &sqliteErr) || sqliteErr.Code()&255 != 5 || time.Now().After(deadline) {
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(10 * time.Millisecond):
-		}
+	session := c.Db.NewSession()
+	defer session.Close()
+	session.Context(c.Ctx.Request().Context())
+	if err := session.Begin(); err != nil {
+		return err
 	}
+	if _, err := session.Exec("UPDATE `user` SET id=id WHERE id=?", owner); err != nil {
+		return err
+	}
+	if err := change(session); err != nil {
+		return err
+	}
+	return session.Commit()
 }
 
 func accountHasRoom(session *xorm.Session, owner int, replaceLegacy bool, incoming int) (bool, error) {

@@ -25,7 +25,9 @@ type bookFixture struct {
 
 func books(t *testing.T) *bookFixture {
 	t.Helper()
-	engine, err := xorm.NewEngine("sqlite", filepath.Join(t.TempDir(), "books.db")+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+	cfg := config.GetDefaultServerConfig()
+	cfg.Db.Dsn = filepath.Join(t.TempDir(), "books.db")
+	engine, err := xorm.NewEngine(cfg.Db.Driver, cfg.Db.ConnectionString())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +36,7 @@ func books(t *testing.T) *bookFixture {
 		t.Fatal(err)
 	}
 	application := iris.New()
-	application.RegisterDependency(engine, config.GetDefaultServerConfig())
+	application.RegisterDependency(engine, cfg)
 	app.SetRoute(application)
 	if err := application.Build(); err != nil {
 		t.Fatal(err)
