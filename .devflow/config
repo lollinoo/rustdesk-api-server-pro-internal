@@ -4,7 +4,7 @@
 MAIN_BRANCH=master
 
 # One command that must pass before a push and before a PR is marked ready. Empty = no check.
-VERIFY_BACKEND="bash scripts/devflow/tests/rustdesk-version.sh && go vet -C backend ./... && go test -C backend ./..."
+VERIFY_BACKEND="bash scripts/devflow/tests/rustdesk-version.sh && bash scripts/devflow/tests/guards.sh && go vet -C backend ./... && go test -C backend ./..."
 VERIFY_FRONTEND="pnpm --dir soybean-admin exec eslint src packages --quiet && pnpm --dir soybean-admin typecheck && pnpm --dir soybean-admin build"
 VERIFY_CMD="$VERIFY_BACKEND && $VERIFY_FRONTEND"
 
