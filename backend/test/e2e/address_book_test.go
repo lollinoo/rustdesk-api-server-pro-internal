@@ -119,3 +119,31 @@ func TestCompleteLegacySnapshot(t *testing.T) {
 		t.Fatal(rec.Body)
 	}
 }
+
+func TestPeerStatusFilter(t *testing.T) {
+	f := books(t)
+	f.insert(&model.Peer{UserId: 1, RustdeskId: "online"}, &model.Peer{UserId: 1, RustdeskId: "offline"}, &model.Peer{UserId: 1, RustdeskId: "unknown"})
+	f.insert(&model.Device{RustdeskId: "online", IsOnline: true}, &model.Device{RustdeskId: "offline"})
+	for _, tc := range []struct {
+		query string
+		total int
+	}{{"", 3}, {"?status=1", 1}, {"?status=0", 2}} {
+		rec := f.call("GET", "/api/peers"+tc.query, "", 1)
+		var list struct {
+			Total int
+			Data  []struct {
+				ID     string
+				Status int
+			}
+		}
+		decodeJSON(t, rec, &list)
+		if list.Total != tc.total || len(list.Data) != tc.total {
+			t.Errorf("%s: %s", tc.query, rec.Body)
+		}
+		for _, p := range list.Data {
+			if (p.ID == "online") != (p.Status == 1) {
+				t.Errorf("peer %s reported %d", p.ID, p.Status)
+			}
+		}
+	}
+}
