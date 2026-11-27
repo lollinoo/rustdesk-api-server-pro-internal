@@ -1,13 +1,12 @@
 when:
   - event: push
     branch: master
-    path:
-      exclude: ['**/*.md', 'docs/**']
   - event: manual
     branch: master
 
-depends_on: [devflow-pr]
-concurrency: 1
+concurrency:
+  group: rustdesk-build
+  limit: 1
 
 clone:
   - name: git
@@ -18,6 +17,24 @@ clone:
       tags: true
 
 steps:
+  # Verify the incoming commit before amending it. Use the same checkout
+  # and dependency trees for the subsequent build of the amended release.
+  - name: verify-backend
+    image: golang:1.26-bookworm
+    commands:
+      - |
+        export GOMODCACHE="$PWD/.git/ci-modules"
+        bash -ec '. .devflow/config; eval "$VERIFY_BACKEND"'
+
+  - name: verify-frontend
+    image: node:20.16.0-bookworm
+    environment:
+      npm_config_registry: https://registry.npmjs.org
+      SKIP_INSTALL_SIMPLE_GIT_HOOKS: '1'
+    commands:
+      - bash .woodpecker/install-frontend.sh
+      - PATH="$PWD/.git/ci-pnpm/bin:$PATH" bash -ec '. .devflow/config; eval "$VERIFY_FRONTEND"'
+
   - name: prepare-release
     image: alpine:3.22
     environment:
@@ -37,8 +54,8 @@ steps:
         . .git/devflow-release.env
         if [ "$superseded" = true ] || [ -z "$release_tag" ]; then exit 0; fi
         test "$(git rev-parse HEAD)" = "$build_sha"
-        npm install -g pnpm@9.15.9
-        pnpm --dir soybean-admin install --frozen-lockfile
+        export PATH="$PWD/.git/ci-pnpm/bin:$PATH"
+        trap 'find soybean-admin -name node_modules -type d -prune -exec rm -rf {} +; rm -rf .git/ci-pnpm' EXIT
         VITE_SOURCE_URL="$CI_REPO_URL/tree/$build_sha" pnpm --dir soybean-admin build
 
   - name: package
@@ -49,6 +66,8 @@ steps:
         if [ "$superseded" = true ] || [ -z "$release_tag" ]; then exit 0; fi
         test "$(git rev-parse HEAD)" = "$build_sha"
         apt-get update -qq && apt-get install -y --no-install-recommends zip
+        export GOMODCACHE="$PWD/.git/ci-modules"
+        trap 'chmod -R u+w "$GOMODCACHE" && rm -rf "$GOMODCACHE"' EXIT
         bash .woodpecker/package.sh
 
   - name: publish-image
