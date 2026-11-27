@@ -4,6 +4,14 @@ Written automatically after every merge on the main branch. Do not edit by hand.
 
 ---
 
+### Enforce account and session security (2026-11-27)
+*server v1.5.3-v4 · soybean-admin v2.0.2*
+
+**Bug Fixes & Stability**
+- **auth**: Enforce account and session security
+
+---
+
 ### Secure daemon and distribution lifecycle (2026-11-27)
 *server v1.5.3-v3 · soybean-admin v2.0.1*
 
